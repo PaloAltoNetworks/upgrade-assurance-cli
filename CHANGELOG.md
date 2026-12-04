@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.3.0 (2026-12-04)
+
+### Features
+
+- Web interface, YAML inventory, capacity analysis, snapshots and maintenance windows
+  ([#16](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/16),
+  [`915e06e`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/915e06eff3c13b5599b3e49780a87ee352d65568))
+
+
 ## v1.2.0 (2026-06-23)
 
 ### Features
