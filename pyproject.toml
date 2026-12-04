@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "upgrade-assurance-cli"
-version = "1.2.0"
+version = "1.3.0"
 description = "Upgrade Assurance CLI Tool"
 authors = ["Adam Baumeister <abaumeister@paloaltonetworks.com>"]
 readme = "README.md"
@@ -13,6 +13,8 @@ pyyaml = "^6.0.3"
 setuptools = "^82.0.1"
 pydantic = "^2.12.5"
 requests = "^2.33.0"
+questionary = "^2.1.1"
+"ruamel.yaml" = "^0.19.1"
 
 [tool.semantic_release]
 # Specifies where PSR should read and write the version number

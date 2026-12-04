@@ -1,0 +1,230 @@
+# The limits of a VM-Series firewall funded by Software NGFW credits, from the page "Maximum Limits Based on Memory".
+# A VM's size decides them: the memory it is given puts it in a tier (T1 to T4), and the tier sets the policy, object
+# and other limits; the memory itself sets the sessions, which differ by PAN-OS version (the page has a tab for each:
+# 11.1, 11.2 and later, and 12.2). The other limits are the same on every tab. Tier 1 is not offered from 12.2.
+# From PAN-OS 12.1.2 the sessions of 8 GB to 14 GB VMs were reduced (sessions_12_1_2, from the 12.1 release notes);
+# the page's 12.2 tab lists the 12.2 figures. The names of the limits are those of capacity_limits.yaml.
+# Where the page gives two figures for a memory size (11.1, with and without VM-Series Plugin 5.0.1), both are kept.
+# performance: the throughput Palo Alto Networks publishes for a VM-Series firewall by hypervisor and number of vCPUs
+# (private clouds only: the public clouds have a page each). Hyper-V has no figure for 32 vCPUs.
+# max_ssl_tunnels is the GlobalProtect Clientless VPN figure, which the page gives from Tier 2.
+source:
+  name: 'VM-Series: Maximum Limits Based on Memory (VM-Series funded by Software NGFW credits)'
+  url: https://docs.paloaltonetworks.com/vm-series/activation-and-onboarding/software-ngfw/maximum-limits-based-on-memory
+  captured: '2026-12-02'
+release_notes_12_1:
+  name: Changes to Default Behavior in PAN-OS 12.1 (Change in Maximum Supported Sessions on Software Firewalls)
+  url: https://docs.paloaltonetworks.com/ngfw/release-notes/12-1/changes-to-default-behavior/changes-to-default-behavior-in-pan-os-12-1
+tiers:
+  1:
+    security_rulebase: 1500
+    nat_rule_capacity: 3000
+    ssl_decryption_rulebase: 1000
+    app_override_rulebase: 1000
+    sd_wan_rules: 100
+    policy_based_forwarding: 100
+    address_objects: 10000
+    address_groups: 1000
+    members_per_address_group: 2500
+    service_objects: 2000
+    service_groups: 500
+    members_per_service_group: 500
+    fqdn_address_objects: 2000
+    custom_app_id_signatures: 6000
+    ip_user_mappings_management_plane: 524288
+    virtual_routers: 3
+    virtual_wires: 12
+    number_of_qos_policies: 500
+    max_tunnels_ssl_ipsec_and_ike_with_xauth: 500
+    max_security_zones: 40
+  2:
+    security_rulebase: 10000
+    nat_rule_capacity: 8000
+    ssl_decryption_rulebase: 1000
+    app_override_rulebase: 1000
+    sd_wan_rules: 300
+    policy_based_forwarding: 500
+    address_objects: 20000
+    address_groups: 2500
+    members_per_address_group: 2500
+    service_objects: 2000
+    service_groups: 250
+    members_per_service_group: 500
+    fqdn_address_objects: 2000
+    custom_app_id_signatures: 6000
+    ip_user_mappings_management_plane: 524288
+    virtual_routers: 20
+    virtual_wires: 12
+    number_of_qos_policies: 2000
+    max_tunnels_ssl_ipsec_and_ike_with_xauth: 6000
+    max_security_zones: 200
+    max_ssl_tunnels: 1200
+  3:
+    security_rulebase: 20000
+    nat_rule_capacity: 15000
+    ssl_decryption_rulebase: 2000
+    app_override_rulebase: 2000
+    sd_wan_rules: 300
+    policy_based_forwarding: 2000
+    address_objects: 40000
+    address_groups: 4000
+    members_per_address_group: 2500
+    service_objects: 5000
+    service_groups: 500
+    members_per_service_group: 500
+    fqdn_address_objects: 2000
+    custom_app_id_signatures: 6000
+    ip_user_mappings_management_plane: 524288
+    virtual_routers: 125
+    virtual_wires: 12
+    number_of_qos_policies: 4000
+    max_tunnels_ssl_ipsec_and_ike_with_xauth: 12000
+    max_security_zones: 200
+    max_ssl_tunnels: 2500
+  4:
+    security_rulebase: 65000
+    nat_rule_capacity: 16000
+    ssl_decryption_rulebase: 5000
+    app_override_rulebase: 4000
+    sd_wan_rules: 1000
+    policy_based_forwarding: 2000
+    address_objects: 160000
+    address_groups: 80000
+    members_per_address_group: 2500
+    service_objects: 12000
+    service_groups: 6000
+    members_per_service_group: 2500
+    fqdn_address_objects: 6144
+    custom_app_id_signatures: 6000
+    ip_user_mappings_management_plane: 524288
+    virtual_routers: 225
+    virtual_wires: 12
+    max_security_zones: 17000
+    max_ssl_tunnels: 25000
+sessions:
+  '12.2':
+    '14': 512000
+    '16': 512000
+    '18': 1200000
+    '24': 2500000
+    '28': 2800000
+    '32': 3500000
+    '56': 8500000
+    '64': 8250000
+    '121': 10000000
+  '11.2':
+    '4.5': 20000
+    '5': 40000
+    '5.5': 50000
+    '6': 100000
+    '6.5': 200000
+    '7': 250000
+    '8': 300000
+    '9': 400000
+    '10': 500000
+    '12': 800000
+    '14': 1100000
+    '16': 1100000
+    '18': 1200000
+    '20': 1800000
+    '24': 2500000
+    '28': 2800000
+    '32': 3500000
+    '36': 4500000
+    '40': 5500000
+    '44': 6750000
+    '48': 7000000
+    '52': 8150000
+    '56': 8500000
+    '64': 8250000
+    '121': 10000000
+  '11.1':
+    '4.5': 20000
+    '5': 40000
+    '5.5': 50000
+    '6': 100000
+    '6.5': 200000
+    '7': 300000
+    '8': 500000
+    '9': 600000
+    '10': 800000
+    '12': 1000000
+    '14':
+    - 1200000
+    - 1100000
+    '16':
+    - 1800000
+    - 1100000
+    '18':
+    - 2000000
+    - 1200000
+    '20':
+    - 2800000
+    - 1800000
+    '24': 3600000
+    '28': 4400000
+    '32': 5200000
+    '36': 6000000
+    '40': 6800000
+    '44': 6800000
+    '48': 7600000
+    '52': 8400000
+    '56': 9200000
+    '64': 10000000
+    '121': 14000000
+sessions_12_1_2:
+  '8': 64000
+  '9': 128000
+  '10': 128000
+  '12': 256000
+  '14': 512000
+performance_source:
+  name: VM-Series Performance and Capacity on Private Clouds
+  url: https://docs.paloaltonetworks.com/vm-series/getting-started/vm-series-on-aws-performance-and-capacity-private-cloud
+  captured: '2026-12-03'
+performance:
+  ESXi:
+    '2':
+      app_id: 2.5 Gbps
+      threat: 1.2 Gbps
+    '4':
+      app_id: 5.5 Gbps
+      threat: 3 Gbps
+    '8':
+      app_id: 10 Gbps
+      threat: 5 Gbps
+    '16':
+      app_id: 18 Gbps
+      threat: 9 Gbps
+    '32':
+      app_id: 30 Gbps
+      threat: 15 Gbps
+  KVM:
+    '2':
+      app_id: 2.4 Gbps
+      threat: 1.2 Gbps
+    '4':
+      app_id: 5.5 Gbps
+      threat: 3.5 Gbps
+    '8':
+      app_id: 10 Gbps
+      threat: 5.5 Gbps
+    '16':
+      app_id: 19 Gbps
+      threat: 10 Gbps
+    '32':
+      app_id: 30 Gbps
+      threat: 16 Gbps
+  Hyper-V:
+    '2':
+      app_id: 1.2 Gbps
+      threat: 600 Mbps
+    '4':
+      app_id: 2.5 Gbps
+      threat: 1.5 Gbps
+    '8':
+      app_id: 5.5 Gbps
+      threat: 3 Gbps
+    '16':
+      app_id: 8.2 Gbps
+      threat: 5 Gbps

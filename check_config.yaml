@@ -14,9 +14,6 @@ pre_checks:
         hash_method: "sha1"
   - content_version:
       version: "8634-7678"
-  - dp_cpu_utilization:
-      threshold: 50
-      minutes: 2
   - dynamic_updates:
       test_window: 120
   - expired_licenses:
@@ -26,8 +23,6 @@ pre_checks:
       image_version: "10.1.6-h6"
   - ha:
       skip_config_sync: true
-  - mp_cpu_utilization:
-      threshold: 40
   - planes_clock_sync:
       diff_threshold: 30
   # tests below require additional configuration

@@ -1,0 +1,98 @@
+# Figures that Palo Alto Networks does not publish for a model. A published figure always takes precedence, and a
+# capacity-overrides.yaml next to the inventory takes precedence over both.
+models:
+  PA-440:
+    ssl_decryption_rulebase:
+      value: 300
+      reason: Based on the published figure of the PA-445 (300).
+  PA-501:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-505:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-510:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-520:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-540:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-545-POE:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+    active_and_unique_groups_used_in_policy:
+      value: 1000
+      reason: Based on the published figure of the other PA-500 Series models (1,000).
+    terminal_server_agents:
+      value: 800
+      reason: Based on the published figure of the PA-540 (800), the next smaller model.
+  PA-550:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-555-POE:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-560:
+    members_per_address_group:
+      value: 2500
+      reason: Based on the figure published for every other Palo Alto Networks platform (2,500).
+  PA-5450:
+    number_of_qos_policies:
+      value: 4000
+      reason: Based on the published figure of the other PA-5400 Series models (4,000).
+  PA-3430:
+    security_profiles:
+      value: 375
+      reason: Based on the published figure of the PA-3420 (375), the next smaller model.
+  PA-450:
+    max_concurrent_decryption_sessions:
+      value: 19890
+      reason: Based on the published figure of the PA-440 and PA-445 (19,890).
+  PA-455:
+    max_concurrent_decryption_sessions:
+      value: 19890
+      reason: Based on the published figure of the PA-440 and PA-445 (19,890).
+  PA-455-5G:
+    max_concurrent_decryption_sessions:
+      value: 19890
+      reason: Based on the published figure of the PA-440 and PA-445 (19,890).
+    mgmt_config_bootstrap:
+      value: USB
+      reason: Based on the PA-455 (USB).
+  PA-460:
+    max_concurrent_decryption_sessions:
+      value: 19890
+      reason: Based on the published figure of the PA-440 and PA-445 (19,890).
+  PA-5430:
+    decryption_port_mirror:
+      value: true
+      reason: Decryption port mirror is published as supported on every other PA-5400 Series model.
+    network_packet_broker:
+      value: true
+      reason: Network packet broker is published as supported on every other PA-5400 Series model.
+    hsm_supported:
+      value: true
+      reason: HSM support is published as supported on every other PA-5400 Series model.
+  PA-5560:
+    max_nat_rules_dipp:
+      value: 8000
+      reason: Based on the published figure of the PA-5540 and PA-5550 (8,000).
+  PA-5570:
+    max_nat_rules_dipp:
+      value: 8000
+      reason: Based on the published figure of the PA-5540 and PA-5550 (8,000).
+  PA-5580:
+    max_nat_rules_dipp:
+      value: 8000
+      reason: Based on the published figure of the PA-5540 and PA-5550 (8,000).

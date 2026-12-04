@@ -8,7 +8,9 @@ from rich.bar import Bar
 from rich.progress import BarColumn
 from rich.table import Table
 
+from upgrade_assurance_cli.cli import readiness
 from upgrade_assurance_cli.cli.capacity import CapacityComparisonResults
+from upgrade_assurance_cli.cli.utils import log
 
 
 class ReportTypeEnum(str, enum.Enum):
@@ -72,12 +74,21 @@ class ReadinessCheckReport:
         self.report_type = ReportTypeEnum.readiness
 
     @property
+    def summary(self) -> dict:
+        return readiness.summarize(self.report)
+
+    @property
     def count_failed_checks(self) -> int:
-        return len([k for k, v in self.report.items() if not v.get("state")])
+        """Checks that failed or could not verify the device. A skipped check is not a failure."""
+        return self.summary["failed"]
 
     @property
     def count_passed_checks(self) -> int:
-        return len([k for k, v in self.report.items() if v.get("state")])
+        return self.summary["counts"][readiness.SUCCESS]
+
+    @property
+    def count_skipped_checks(self) -> int:
+        return self.summary["counts"][readiness.SKIPPED]
 
     @staticmethod
     def calc_change_reason_from_snapshot_report(result: dict):
@@ -257,7 +268,7 @@ class CheckReports:
 
     def get_latest_report_by_device(self, device_str: str, reports: list):
         sorted_reports = sorted(
-            [d for d in reports if d.device == device_str],
+            [d for d in reports if d.device == device_str.replace(":", "-")],
             key=lambda d: d.timestamp,
             reverse=True,
         )
@@ -322,9 +333,20 @@ class CheckReports:
 
 def details_from_filename(filename: str) -> tuple[str, str, str]:
     """Gets the device name, the check type and the timestamp based on the filename."""
-    filename = filename.replace(".json", "")
-    check_type, device, timestamp = filename.split("_")
-    return check_type, device.replace("-", ":"), timestamp
+    parts = filename.replace(".json", "").split("_")
+    if len(parts) not in (3, 4):  # <type>_<device>[_<serial>]_<timestamp>
+        raise ValueError(f"'{filename}' is not a report file name")
+    return (
+        parts[0],
+        parts[1],
+        parts[-1],
+    )  # the device as written in file names (":" of IPv6 as "-")
+
+
+def serial_from_filename(filename: str) -> str | None:
+    """The serial number in a report's file name, for the names that carry one."""
+    parts = filename.replace(".json", "").split("_")
+    return parts[2] if len(parts) == 4 else None
 
 
 def read_snapshot_report(path: pathlib.Path):
@@ -340,36 +362,50 @@ def read_snapshot_report(path: pathlib.Path):
     return reports
 
 
+def _read_json(file: pathlib.Path) -> dict:
+    with open(file) as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("not a report")
+    return data
+
+
 def generate_reports_from_store(store_path: pathlib.Path):
-    """Returns the completed readiness check report based on the generated check results in
-    the store path"""
+    """Returns the reports found in the store path. A file that cannot be read (empty, damaged, or not named like a
+    report) is skipped with a warning: one bad file must never hide all the others."""
 
     reports = CheckReports()
     file: pathlib.Path
     for file in store_path.iterdir():
-        if file.is_file() and file.suffix == ".json":
+        if not (file.is_file() and file.suffix == ".json"):
+            continue
+        if (
+            file.stat().st_size == 0
+        ):  # left empty by a run that stopped while writing: nothing to read, nothing to report
+            log.debug(f"Skipping {file.name}: it is empty")
+            continue
+        try:
             check_type, device, timestamp = details_from_filename(file.name)
             if check_type == ReportTypeEnum.readiness.value:
-                report = ReadinessCheckReport(
-                    timestamp=timestamp,
-                    device=device,
-                    report=json.load(open(file)),
+                reports.add_readiness_report(
+                    ReadinessCheckReport(
+                        timestamp=timestamp, device=device, report=_read_json(file)
+                    )
                 )
-                reports.add_readiness_report(report)
             elif check_type == ReportTypeEnum.snapshot:
-                report = SnapshotReport(
-                    timestamp=timestamp,
-                    device=device,
-                    report=json.load(open(file)),
+                reports.add_snapshot_report(
+                    SnapshotReport(
+                        timestamp=timestamp, device=device, report=_read_json(file)
+                    )
                 )
-                reports.add_snapshot_report(report)
             elif check_type == ReportTypeEnum.capacity:
-                report = CapacityReport(
-                    timestamp=timestamp,
-                    device=device,
-                    report=json.load(open(file)),
+                reports.add_capacity_report(
+                    CapacityReport(
+                        timestamp=timestamp, device=device, report=_read_json(file)
+                    )
                 )
-                reports.add_capacity_report(report)
+        except (OSError, ValueError) as e:  # includes JSON that does not parse
+            log.warning(f"Skipping {file.name}: it is not a readable report ({e})")
 
     return reports
 
