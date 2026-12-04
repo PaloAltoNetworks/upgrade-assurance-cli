@@ -1142,7 +1142,9 @@ def collect_tsf(path: pathlib.Path | str) -> DeviceSnapshot:
         snapshot.evidence.update(table_evidence)
         snapshot.vm_mode = info.get("vm-mode")
         snapshot.vm_vcpus = number(info.get("vm-cpu-count"))
-        snapshot.taken_at = parse_system_time(info.get("time")) or snapshot.taken_at
+        # when the file was made is the time the tool exported it, from its name: a firewall whose clock is wrong (no
+        # NTP) would date it wrongly. A file with no such time in its name is dated by the firewall's clock.
+        snapshot.taken_at = snapshot.taken_at or parse_system_time(info.get("time"))
         session_block = section(text, "show session info")
         session = parse_session_info(session_block)
         snapshot.session_maximum = session["maximum"]
