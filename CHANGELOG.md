@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.5.2 (2026-12-04)
+
+### Bug Fixes
+
+- Date a capacity result by when its tech support file was made, not by the firewall's clock
+  ([#19](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/19),
+  [`538449b`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/538449b939d246094d63257d0c7492f6897975ad))
+
+
 ## v1.5.1 (2026-12-04)
 
 ### Bug Fixes
