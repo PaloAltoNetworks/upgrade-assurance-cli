@@ -110,7 +110,7 @@ def report_results(results: list[DeviceResult], console: Console | None = None) 
         + (f", {len(cancelled)} cancelled" if cancelled else "")
         + "."
         + (
-            " Details for each device are in <device>.log in the current directory."
+            " Details for each device are in <device>.log in the logs folder."
             if failed
             else ""
         )

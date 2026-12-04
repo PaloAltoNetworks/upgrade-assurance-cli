@@ -1,3 +1,4 @@
+import os
 import pathlib
 import json
 import socket
@@ -116,10 +117,16 @@ class CheckExecutionArgs:
         return f"{self.hostname}".replace(":", "-")
 
 
+LOG_FOLDER = "logs"  # next to the backups folder: a log for each device, useful when contacting support
+
+
 def setup_logger_for_runners(device_str):
     file_log = logging.getLogger(device_str)
     if not file_log.handlers:
-        file_handler = logging.FileHandler(f"{device_str}.log")
+        os.makedirs(LOG_FOLDER, exist_ok=True)
+        file_handler = logging.FileHandler(
+            os.path.join(LOG_FOLDER, f"{device_str}.log")
+        )
         file_handler.setFormatter(
             logging.Formatter(
                 fmt="%(asctime)s - %(levelname)s - %(name)s - %(message)s"
