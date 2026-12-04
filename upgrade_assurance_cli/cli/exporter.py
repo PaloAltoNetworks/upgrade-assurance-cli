@@ -377,15 +377,6 @@ def pooled_take_config_backup(
         "TLS certificates are not verified for exports (management interfaces commonly use self-signed certificates)."
     )
     kind = exec_args[0].export_type.value if exec_args else "backup"
-    note = None
-    if exec_args and exec_args[0].export_type == BackupTypeEnum.tech_support_file:
-        minutes = exec_args[0].tech_support_generation_timeout / 60
-        note = (
-            f"each firewall may take up to {minutes:g} min to build its file "
-            f"(--tech-support-generation-timeout)"
-        )
-    results = run_with_progress(
-        export_config, exec_args, f"Exporting {kind}", note=note
-    )
+    results = run_with_progress(export_config, exec_args, f"Exporting {kind}")
     log.info("Exports complete.")
     return results

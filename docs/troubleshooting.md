@@ -2,7 +2,7 @@
 
 When a task does not succeed on a device, the tool reports the reason next to that device and carries on with the others.
 This page explains the most common reasons and what to do about them. For more detail, each device has a log file,
-`<device>.log`, in the folder where the tool runs.
+`<device>.log`, in the `logs` folder next to the `backups` folder.
 
 ## Connecting and logging in
 

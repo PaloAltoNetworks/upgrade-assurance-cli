@@ -2677,7 +2677,7 @@ async function WindowsPage(root) {
   const [data, inv] = await Promise.all([loadFleet(), loadInventory()]);
   const byHost = Object.fromEntries(data.rows.map((r) => [r.host, r]));
   root.append(h("div", { class: "page-head" }, h("div", { class: "grow" }, h("div", { class: "eyebrow" }, "Upgrade"), h("h1", null, "Maintenance windows"),
-    h("p", null, "A maintenance window is the group of devices you plan to upgrade in one slot of time. Make one here, then run everything for it from its own page."))));
+    h("p", null, "A maintenance window is the group of devices you plan to upgrade in one slot of time."))));
 
   // the windows that exist
   const existing = h("section", { class: "card" });

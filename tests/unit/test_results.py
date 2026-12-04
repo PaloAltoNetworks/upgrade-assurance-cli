@@ -23,7 +23,7 @@ from upgrade_assurance_cli.cli.runner import (
 
 @pytest.fixture(autouse=True)
 def in_tmp_dir(tmp_path, monkeypatch):
-    """Workers write <device>.log into the current directory."""
+    """Workers write <device>.log into the logs folder of the current directory."""
     monkeypatch.chdir(tmp_path)
 
 
@@ -99,7 +99,7 @@ def test_export_failure_is_returned_not_raised(monkeypatch):
         False,
         "Login rejected - check the username and password used for this device",
     )
-    assert "Invalid Credential" in pathlib.Path("10.0.0.2.log").read_text()
+    assert "Invalid Credential" in pathlib.Path("logs/10.0.0.2.log").read_text()
 
 
 def test_export_failure_inside_proxy_creation_does_not_need_a_logger(monkeypatch):
@@ -340,3 +340,24 @@ def test_a_cancelled_device_is_listed_as_cancelled_not_failed():
         and "FAILED" in text
         and "1 succeeded, 1 failed, 1 cancelled." in text
     )
+
+
+def test_device_logs_go_into_a_logs_folder_not_the_working_directory(tmp_path):
+    import logging
+
+    from upgrade_assurance_cli.cli.runner import setup_logger_for_runners
+
+    log = setup_logger_for_runners("10.9.9.9")
+    try:
+        log.warning("hello")
+        assert (
+            (tmp_path / "logs" / "10.9.9.9.log").read_text().strip().endswith("hello")
+        )
+        assert not list(
+            tmp_path.glob("*.log")
+        )  # nothing is left next to the other folders
+    finally:
+        for handler in list(log.handlers):
+            handler.close()
+            log.removeHandler(handler)
+        logging.getLogger("10.9.9.9").handlers.clear()

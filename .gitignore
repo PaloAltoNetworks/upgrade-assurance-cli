@@ -67,6 +67,7 @@ store
 snapshots
 store
 backups
+logs
 devices.txt
 .env
 

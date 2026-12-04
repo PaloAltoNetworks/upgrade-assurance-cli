@@ -33,7 +33,7 @@ Everything is kept in the folder where you run the tool:
 | `snapshots/` | Snapshots |
 | `store/` | Results of readiness checks, post-upgrade comparisons, capacity analyses and command runs |
 | `reports/` | Capacity and command output reports |
-| `<device>.log` | A log for each device, useful when contacting support |
+| `logs/` | A log for each device (`<device>.log`), useful when contacting support |
 
 Device states, configurations and tech support files contain your full configuration. Treat them, and the inventory,
 as confidential: keep them out of version control and shared folders. The repository's `.gitignore` already leaves them
