@@ -2,6 +2,20 @@
 
 <!-- version list -->
 
+## v1.5.0 (2026-12-04)
+
+### Chores
+
+- Upload the distribution artifacts only when a release was made
+  ([`e16edd3`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/e16edd3a413c3009a4483120c83e7b22b9623296))
+
+### Features
+
+- Readiness check that HA preemption is disabled
+  ([#18](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/18),
+  [`41d2dfe`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/41d2dfe3204824d4a9d646e658609cdcf28fd579))
+
+
 ## v1.4.0 (2026-12-04)
 
 ### Bug Fixes
