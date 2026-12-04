@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.3.1 (2026-12-04)
+
+### Bug Fixes
+
+- Keep device logs in a logs folder and tidy the page text
+  ([#17](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/17),
+  [`63cb851`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/63cb85164a8974c3b062bfb0e17f7a3b5c3983f4))
+
+
 ## v1.3.0 (2026-12-04)
 
 ### Features
