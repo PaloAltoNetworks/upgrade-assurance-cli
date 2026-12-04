@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.5.1 (2026-12-04)
+
+### Bug Fixes
+
+- Let a release that stopped half way be published by hand
+  ([`fd17e3a`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/fd17e3a395deec0d9becbde75133fe33f4624f77))
+
+
 ## v1.5.0 (2026-12-04)
 
 ### Chores
