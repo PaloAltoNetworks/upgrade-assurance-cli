@@ -39,16 +39,12 @@ DEFAULT_READINESS_CHECKS = [
     "candidate_config",
     "expired_licenses",
     "active_support",
-    "free_disk_space",
+    "disk_usage",
     "certificates_requirements",
     "dynamic_updates",
     "jobs",
-    "global_jumbo_frame",
-    "dp_cpu_utilization",
-    "mp_cpu_utilization",
-    "mp_mem_utilization",
     "config_locks",
-    "planes_clock_sync",
+    {"planes_clock_sync": {"diff_threshold": 5}},
 ]
 
 

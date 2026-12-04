@@ -69,3 +69,24 @@ store
 backups
 devices.txt
 .env
+
+# the inventory can hold passwords: it lives next to where the tool runs and is never committed
+inventory.yaml
+inventory.yml
+inventory.yaml.bak
+inventory.yml.bak
+# what the tool learned from the devices (HA state and so on)
+*.state.json
+# generated reports, and what the tool keeps next to the inventory
+reports
+readiness-profiles.json
+maintenance-windows.json
+capacity-overrides.yaml
+capacity-history.jsonl
+bpa-account.json
+bpa/
+device-restarts.json
+posture-docs*
+
+# Working spreadsheets
+*.xlsx

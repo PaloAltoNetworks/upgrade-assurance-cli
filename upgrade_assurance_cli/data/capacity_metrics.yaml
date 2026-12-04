@@ -1,0 +1,49 @@
+# What the capacity report measures, in the order it shows it, named as the reference report names them. Each row is
+# tied to a field of the limits file (capacity_limits.yaml) by the field's name there. Edit this file to add or
+# reorder rows.
+categories:
+  - Performance
+  - Policies
+  - Objects
+  - Interfaces
+  - Routing and Layer 2
+  - User ID and App ID
+  - Global Protect Client VPN
+
+metrics:
+  - {key: connections_per_second, label: Connections per second, category: Performance, field: connections_per_second, unit: cps}
+  - {key: max_sessions, label: Max Sessions, category: Performance, field: max_sessions_for_l7_inspection}
+  - {key: threat_prevention_throughput, label: Throughput, category: Performance, field: threat_prevention_throughput_appmix, unit: Mbps}
+
+  - {key: security_rules, label: Security Rules, category: Policies, field: security_rulebase}
+  - {key: nat_rules, label: NAT Rules, category: Policies, field: nat_rule_capacity}
+  - {key: decryption_rules, label: Decryption Rules, category: Policies, field: ssl_decryption_rulebase}
+  - {key: app_override_rules, label: App override Rules, category: Policies, field: app_override_rulebase}
+  - {key: qos_rules, label: QoS Rules, category: Policies, field: number_of_qos_policies}
+  - {key: sdwan_rules, label: SDWAN Rules, category: Policies, field: sd_wan_rules}
+  - {key: pbf_rules, label: Policy based forwarding Rules, category: Policies, field: policy_based_forwarding}
+
+  - {key: address_objects, label: Address Objects, category: Objects, field: address_objects}
+  - {key: address_groups, label: Address Groups, category: Objects, field: address_groups}
+  - {key: address_group_members, label: Members per address group, category: Objects, field: members_per_address_group}
+  - {key: service_objects, label: Service Objects, category: Objects, field: service_objects}
+  - {key: service_groups, label: Service Groups, category: Objects, field: service_groups}
+  - {key: service_group_members, label: Members per service group, category: Objects, field: members_per_service_group}
+  - {key: fqdn_objects, label: FQDN address objects, category: Objects, field: fqdn_address_objects}
+
+  - {key: virtual_routers, label: Virtual routers, category: Interfaces, field: virtual_routers}
+  - {key: virtual_wires, label: Virtual wires, category: Interfaces, field: virtual_wires}
+  - {key: security_zones, label: Security zones, category: Interfaces, field: max_security_zones}
+
+  # Only for a VM-Series firewall (vm_only): the firewall states these limits itself, in the command outputs of its tech
+  # support file. Hardware has the same fields in the datasheet but keeps the reference report's rows.
+  - {key: ipv4_routes, label: IPv4 routes, category: Routing and Layer 2, field: ipv4_forwarding_table_size, vm_only: true}
+  - {key: ipv6_routes, label: IPv6 routes, category: Routing and Layer 2, field: ipv6_forwarding_table_size, vm_only: true}
+  - {key: arp_entries, label: ARP table entries, category: Routing and Layer 2, field: arp_table_size_per_device, vm_only: true}
+  - {key: mac_entries, label: MAC table entries, category: Routing and Layer 2, field: mac_table_size_per_device, vm_only: true}
+
+  - {key: custom_app_ids, label: Custom App ID signatures, category: User ID and App ID, field: custom_app_id_signatures}
+  - {key: ip_user_mappings, label: IP User mappings, category: User ID and App ID, field: ip_user_mappings_management_plane}
+
+  - {key: gp_tunnels, label: Max tunnels, category: Global Protect Client VPN, field: max_tunnels_ssl_ipsec_and_ike_with_xauth}
+  - {key: gp_ssl_tunnels, label: Max SSL tunnels, category: Global Protect Client VPN, field: max_ssl_tunnels}
