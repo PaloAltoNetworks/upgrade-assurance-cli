@@ -53,6 +53,7 @@ OWN_CHECKS = {
     "master_key",
     "config_size",
     "chassis_ready",
+    "ha_preemption",
     "vm_memory",
     "panorama_disk",
 }
@@ -187,6 +188,9 @@ CATALOG: list[dict] = [
     {"name": "master_key", "label": "Master key advisory", "category": "Backup and recovery", "default_on": True, "own": True,
      "description": "Advises on the master key. A default master key is not recommended, and from PAN-OS 12.2.2 it starts a 60-day grace period, which can be extended to 120 days, after which commits and HA synchronization fail until a non-default key is set. A non-default key must be kept safe, because restoring a backup after a rollback or in disaster recovery requires it. Shown as a warning for every device; it never stops the upgrade.",
      "params": []},
+    {"name": "ha_preemption", "label": "HA preemption disabled", "category": "Device state", "default_on": True, "own": True,
+     "description": "Preemption is turned off on the HA pair, so a device does not take the active role back by itself in the middle of an upgrade and cause an unwanted failover. Does not apply to a device that is not in an HA pair.",
+     "params": []},
     {"name": "chassis_ready", "label": "Data plane ready", "category": "Device state", "default_on": True, "own": True,
      "description": "The firewall reports that its data plane has started and the chassis is ready to pass traffic. Not available on Panorama.",
      "params": []},
@@ -215,7 +219,7 @@ PRIORITY = {
     "expired_certificates": 2, "url_cloud_connectivity": 2, "advanced_services_connectivity": 2,
     "device_root_certificate_issue": 2, "cdss_and_panorama_certificate_issue": 2, "device_certificate": 2,
     "planes_clock_sync": 3, "certificates_requirements": 3, "content_version": 3, "global_jumbo_frame": 3,
-    "arp_entry_exist": 3, "ip_sec_tunnel_status": 3, "session_exist": 3, "scheduled_backup": 3, "master_key": 3, "chassis_ready": 1, "config_size": 2,
+    "arp_entry_exist": 3, "ip_sec_tunnel_status": 3, "session_exist": 3, "scheduled_backup": 3, "master_key": 3, "ha_preemption": 1, "chassis_ready": 1, "config_size": 2,
     "mlav_connectivity": 3, "ace_connectivity": 3, "recent_crashes": 2, "custom_commands": 2,
 }  # fmt: skip
 # Checks that make no sense on Panorama, and the ones that only make sense there. Everything else applies to both.
@@ -237,7 +241,7 @@ for _check in CATALOG:
 # How the checks are grouped: the groups in the order an upgrade is prepared, and the checks of each in the order they
 # are shown and run. Every check belongs to exactly one group.
 GROUPS = [
-    ("Device state", ["ha", "panorama", "chassis_ready", "candidate_config", "config_locks", "jobs", "recent_crashes", "ntp_sync",
+    ("Device state", ["ha", "ha_preemption", "panorama", "chassis_ready", "candidate_config", "config_locks", "jobs", "recent_crashes", "ntp_sync",
                       "planes_clock_sync"]),
     ("Resources", ["disk_usage", "config_size", "environmentals"]),
     ("Backup and recovery", ["recent_backup", "scheduled_backup", "master_key"]),
@@ -1037,6 +1041,38 @@ def check_config_size(proxy, context, params) -> dict:
     return _result(SUCCESS, shown)
 
 
+def check_ha_preemption(proxy, context, params) -> dict:
+    """Preemption off on both devices of an HA pair: a device that takes the active role back in the middle of an
+    upgrade causes a failover nobody planned. Reads the device's own HA state, on a firewall and on a Panorama.
+    """
+    answer = proxy.op_parser("show high-availability state") or {}
+    if str(answer.get("enabled", "")).lower() != "yes":
+        return _result(SKIPPED, "HA is not set up on this device.")
+    group = (
+        answer.get("group") if isinstance(answer.get("group"), dict) else answer
+    )  # a firewall nests it
+    local = (group.get("local-info") or {}).get("preemptive")
+    peer = (group.get("peer-info") or {}).get("preemptive")
+    local = None if local is None else str(local).lower()
+    peer = None if peer is None else str(peer).lower()
+    if local is None:
+        return _result(
+            SKIPPED, "The device does not report whether preemption is enabled."
+        )
+    enabled = [
+        who
+        for who, value in (("this device", local), ("its peer", peer))
+        if value == "yes"
+    ]
+    if enabled:
+        return _result(
+            FAIL,
+            f"Preemption is enabled on {' and on '.join(enabled)}. Disable it to prevent an unwanted failover during the upgrade.",
+        )
+    note = "" if peer is not None else " The peer did not report its setting."
+    return _result(SUCCESS, "Preemption is disabled." + note)
+
+
 def check_chassis_ready(proxy, context, params) -> dict:
     """The chassis answers 'yes' once its data plane is up. A device that does not know the command is skipped."""
     try:
@@ -1339,6 +1375,7 @@ OWN_RUNNERS = {
     "master_key": check_master_key,
     "config_size": check_config_size,
     "chassis_ready": check_chassis_ready,
+    "ha_preemption": check_ha_preemption,
     "vm_memory": check_vm_memory,
     "panorama_disk": check_panorama_disk,
     "url_cloud_connectivity": check_url_cloud_connectivity,
@@ -1508,6 +1545,7 @@ REMEDIATION = {
     "recent_backup": "Export a device state or configuration with this tool.",
     "vm_memory": "Give the virtual firewall at least the memory the target release needs, as the result says, before the upgrade.",
     "panorama_disk": "Migrate the disk of the virtual Panorama to 224 GB before the upgrade.",
+    "ha_preemption": "Disable preemption in the HA election settings of both devices to prevent an unwanted failover, commit, and turn it on again after the upgrade if you use it.",
     "chassis_ready": "Wait for the data plane to finish starting and run the check again. If it does not become ready, collect a tech support file and open a case with Palo Alto Networks Support (TAC).",
     "config_size": "Reduce the number of address, address group, service, service group, FQDN and EDL objects, and delete unused security and NAT policies. If the configuration still does not fit, talk to Palo Alto Networks about a larger platform.",
     "master_key": "Use a non-default master key (Device > Master Key and Diagnostics) and keep a copy of it in a safe place: restoring a backup, a device state or a configuration after a rollback or in disaster recovery requires it.",

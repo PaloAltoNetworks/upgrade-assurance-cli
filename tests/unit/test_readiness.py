@@ -1531,3 +1531,55 @@ def test_a_firewall_that_reports_no_ntp_status_gets_a_warning_not_a_crash():
     result = readiness.run_one(Library(), "ntp_sync", {}, {})
     assert result["status"] == "WARNING"
     assert "No NTP server is configured" in result["reason"]
+
+
+def _ha(local=None, peer=None, nested=False, enabled="yes"):
+    info = {
+        "local-info": {"state": "active", **({"preemptive": local} if local else {})}
+    }
+    if peer:
+        info["peer-info"] = {"preemptive": peer}
+    answer = (
+        {"enabled": enabled, "group": info} if nested else {"enabled": enabled, **info}
+    )
+
+    class Device:
+        def op_parser(self, command):
+            assert command == "show high-availability state"
+            return answer
+
+    return Device()
+
+
+@pytest.mark.parametrize(
+    "nested", [False, True]
+)  # a Panorama answers at the top, a firewall inside "group"
+@pytest.mark.parametrize(
+    "local, peer, status, words",
+    [
+        ("no", "no", "SUCCESS", "disabled"),
+        ("no", None, "SUCCESS", "peer did not report"),
+        ("yes", "no", "FAIL", "enabled on this device."),
+        ("no", "yes", "FAIL", "enabled on its peer."),
+        ("yes", "yes", "FAIL", "this device and on its peer"),
+    ],
+)
+def test_ha_preemption_must_be_disabled(nested, local, peer, status, words):
+    result = readiness.check_ha_preemption(_ha(local, peer, nested), {}, {})
+    assert result["status"] == status and words in result["reason"]
+    if status == "FAIL":
+        assert "prevent an unwanted failover" in result["reason"]
+
+
+def test_ha_preemption_is_skipped_without_ha_or_without_an_answer():
+    assert (
+        readiness.check_ha_preemption(_ha(enabled="no"), {}, {})["status"] == "SKIPPED"
+    )
+    assert readiness.check_ha_preemption(_ha(local=None), {}, {})["status"] == "SKIPPED"
+
+
+def test_ha_preemption_is_a_blocker_for_firewalls_and_panorama():
+    spec = readiness.BY_NAME["ha_preemption"]
+    assert spec["priority"] == 1 and spec["scope"] == "both" and spec["default_on"]
+    failed = readiness.summarize({"ha_preemption": {"status": "FAIL", "reason": "x"}})
+    assert failed["verdict"] == "not_ready" and failed["blockers"] == 1
