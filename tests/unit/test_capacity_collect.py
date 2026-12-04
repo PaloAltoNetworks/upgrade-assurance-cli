@@ -191,8 +191,9 @@ def test_a_tsf_gives_the_device_its_usage_and_its_sessions(tmp_path):
         199998,
         False,
     )
-    assert snap.taken_at == datetime.datetime(
-        2026, 11, 14, 1, 5, 48
+    # the time of the export in the file's name wins over the firewall's clock (which said 2026-11-14 01:05:48)
+    assert snap.taken_at == datetime.datetime.fromtimestamp(
+        1794600000
     )  # from the device's own clock
     assert (
         snap.counts["security_rules"] == 5
@@ -925,3 +926,12 @@ GLOBAL ROUTING RESOURCE USAGE:
     )
     assert evidence["ipv4_routes"].source.startswith("show routing summary")
     assert network_tables("> show clock\n\nnothing\n") == ({}, {}, {})
+
+
+def test_a_file_without_an_export_time_in_its_name_is_dated_by_the_firewall_clock(
+    tmp_path,
+):
+    snap = cc.collect_tsf(
+        make_tsf(tmp_path / "20261114_0105_techsupport.tgz", running=config(rules=5))
+    )
+    assert snap.taken_at == datetime.datetime(2026, 11, 14, 1, 5, 48)
