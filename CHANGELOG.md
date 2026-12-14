@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.5.3 (2026-12-14)
+
+### Bug Fixes
+
+- Clearer readiness list, a report for each device, and one standard name for every saved file
+  ([#20](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/20),
+  [`c25b01d`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/c25b01d9d65f089d7cdd942b850aab07d008e2a0))
+
+
 ## v1.5.2 (2026-12-04)
 
 ### Bug Fixes
