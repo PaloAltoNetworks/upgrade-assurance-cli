@@ -56,9 +56,9 @@ Every maintenance window gives its devices the same workflow of eight steps, in 
 * Readiness warnings do not hold the workflow back; blockers do.
 
 Each step shows what it found where the step is: the readiness step holds the same grid of devices and checks as the Results page, and the capacity
-step a grid of the devices with the worst state of each category and a link to the capacity report. A **Reports and results** strip at the top of the
+step a grid of the devices with the worst state of each category and a link to the capacity report of each device (every device has a report of its own, so each can be opened, kept and shared on its own). A **Reports and results** strip at the top of the
 window page links to the capacity reports made since the workflow started, the readiness grid, all results and the saved files, so they can always be
-found again, also after leaving the page. In the readiness and post-upgrade steps clicking a row opens the same **details drawer at the right** that the Results tab uses, with the details of that device. For readiness it lists what failed, why and what to do (with the advisory links), then what passed and what was skipped, and has the CSV and
+found again, also after leaving the page. The readiness and capacity steps each have an **Export** menu: readiness as a CSV or a PDF, capacity as one PDF with every device or a zip with the report page of each device. A device page has the same menus for that device. In the readiness and post-upgrade steps clicking a row opens the same **details drawer at the right** that the Results tab uses, with the details of that device. For readiness it lists what failed, why and what to do (with the advisory links), then what passed and what was skipped, and has the CSV and
 PDF of that device. For the post-upgrade comparison it lists every item with its result, the entries before and now, and what is missing, added or changed, with a
 button for the values behind each and a CSV. The comparison stays in the window, so it can be read again later, as long as it was made since the workflow started.
 
@@ -89,8 +89,8 @@ The upgrade itself (step 7) and the post-upgrade comparison (step 8) stay separa
 
 On the window page every step is a block with its progress, a button that runs it for the devices that still need it (or for the ticked ones), and the list of
 devices. The table shows each device's workflow as eight numbered dots, with the one to do next ringed, and a button for that step. On a device page the
-same eight steps are listed one after the other, each with Run, Skip or Confirm. A device that is in no window counts work done within the chosen recent period, and **Restart the workflow** next to that choice makes earlier work stop counting, so every step starts again from now. A device that is in several windows has a choice of which workflow to follow,
-and one that is in none counts steps as done when they happened within the freshness limit.
+same eight steps are listed one after the other, each with Run, Skip or Confirm. A device that is in no window counts work done within the chosen recent period, and **Restart the workflow** next to that choice makes earlier work stop counting, so every step starts again from now. A device that is in several windows follows the workflow of the active window that started last, and the page has a choice to follow another; the device list and the window page agree with it, step for step.
+A device that is in none counts steps as done when they happened within the freshness limit.
 
 ### Accepting findings, running again, and closing a window
 

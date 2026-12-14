@@ -200,4 +200,21 @@ Prints the version of the tool.
 | `store/` | Readiness, post-upgrade, capacity and command results, as JSON |
 | `reports/` | Capacity and command output reports, as HTML |
 
-Each file name holds the device's address, its serial number when known, and the time it was taken.
+### File names
+
+Every file the tool saves is named the same way, so files sort by type and read the same everywhere:
+
+```
+<type>_<hostname>_<address>_<model>_<serial>_<time>.<extension>
+configuration_east-fw-01_10.20.1.11_PA-3220_007900000010001_20261211T153524Z.xml
+```
+
+| Part | What it is |
+|---|---|
+| type | `tech-support`, `device-state`, `configuration`, `snapshot`, `post-upgrade`, `readiness`, `readiness-report`, `capacity`, `capacity-report` or `command-output` |
+| hostname, address, model, serial | Who the file is about. Anything not known is written as `-`. The tool fills in what the inventory does not say once it has connected to the device |
+| time | When the file was made, in UTC (`YYYYMMDDTHHMMSSZ`), so a name means the same in every time zone |
+
+Characters other than letters, digits, dots and hyphens are replaced by a hyphen (an IPv6 address `fe80::1` is written
+`fe80-1`). Files made by earlier versions (`<type>_<address>[_<serial>]_<time>`) are still found and read. A report for
+several devices is named `<type>_<number>-devices_<time>`, and a downloaded report for a window after the window.

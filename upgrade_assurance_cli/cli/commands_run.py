@@ -13,12 +13,11 @@ import pathlib
 from typing import Callable
 
 from upgrade_assurance_cli.cli import commands as commands_module
+from upgrade_assurance_cli.cli import filenames
 from upgrade_assurance_cli.cli.progress import reporter_for, run_with_progress
 from upgrade_assurance_cli.cli.results import DeviceResult, friendly_error
 from upgrade_assurance_cli.cli.runner import get_firewall_proxy_from_args
 from upgrade_assurance_cli.cli.utils import ENCODING, log
-
-REPORT_PREFIX = "command-output_"
 
 
 def _identity(proxy) -> dict:
@@ -72,9 +71,10 @@ def run(
                       "taken_at": datetime.datetime.now().isoformat(timespec="seconds"), "commands": done}  # fmt: skip
             outputs[device.hostname] = record
             serial = identity.get("serial") or getattr(device, "serial", None)
-            name = "_".join(p for p in ("commands", device.hostname.replace(":", "-"), serial,
-                                        str(int(stamp.timestamp()))) if p)  # fmt: skip
-            target = store_path / f"{name}.json"
+            target = store_path / filenames.build(
+                "command-output", device.hostname, name=identity.get("hostname") or getattr(device, "name", None),
+                model=identity.get("model"), serial=serial, when=stamp,
+            )  # fmt: skip
             target.write_text(json.dumps(record, indent=2), encoding=ENCODING)
             failed = sum(1 for c in done if not c["ok"])
             message = f"{len(done) - failed} of {len(done)} commands returned output"
@@ -96,12 +96,28 @@ def run(
     if report_path is not None and outputs:
         report_path = pathlib.Path(report_path)
         report_path.mkdir(parents=True, exist_ok=True)
-        report = report_path / f"{REPORT_PREFIX}{stamp:%Y-%m-%d_%H%M%S}.html"
         ordered = [outputs[r.hostname] for r in results if r.hostname in outputs]
+        report = report_path / _report_name(ordered, stamp)
         report.write_text(render(ordered, commands, stamp), encoding=ENCODING)
         if on_report:
             on_report(report)
     return results
+
+
+def _report_name(records: list[dict], stamp: datetime.datetime) -> str:
+    """One device: named after it. Several: named after how many (see `filenames`)."""
+    if len(records) != 1:
+        return filenames.build_group("command-output", f"{len(records)}-devices", stamp)
+    device = records[0]["device"]
+    return filenames.build(
+        "command-output",
+        device["host"],
+        name=device.get("hostname") or device.get("name"),
+        model=device.get("model"),
+        serial=device.get("serial"),
+        when=stamp,
+        extension=".html",
+    )
 
 
 CSS = """

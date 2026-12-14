@@ -225,6 +225,13 @@ class Handler(BaseHTTPRequestHandler):
                 (query.get("format") or ["csv"])[0],
             )
             return self._attachment(name, kind, body)
+        if path == "/api/export/capacity":
+            name, kind, body = service.capacity_export(
+                (query.get("window") or [None])[0],
+                (query.get("device") or [None])[0],
+                (query.get("format") or ["pdf"])[0],
+            )
+            return self._attachment(name, kind, body)
         if path.startswith("/api/window/"):
             return self._json(
                 200, service.window_view(unquote(path[len("/api/window/") :]), age)

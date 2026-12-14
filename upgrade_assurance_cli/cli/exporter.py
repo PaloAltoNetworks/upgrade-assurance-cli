@@ -11,10 +11,9 @@ import urllib3
 from panos.firewall import Firewall
 from panos_upgrade_assurance.firewall_proxy import FirewallProxy
 
+from upgrade_assurance_cli.cli import filenames
 from upgrade_assurance_cli.cli.runner import (
-    add_serial_to_path,
     get_firewall_proxy_from_args,
-    read_serial,
     setup_logger_for_runners,
 )
 from upgrade_assurance_cli.cli.progress import (
@@ -305,12 +304,10 @@ def _export_config(exec_arguments: ExporterArguments, file_log: Logger) -> Devic
         exec_arguments.password,
         exec_arguments.hostname,
     )
-    if (
-        not exec_arguments.serial
-    ):  # not in the inventory: ask the device, so the file name carries it
-        exec_arguments.output_file = add_serial_to_path(
-            exec_arguments.output_file, read_serial(firewall)
-        )
+    # what the inventory did not say (hostname, model, serial) is asked of the device, so the file name carries it
+    exec_arguments.output_file = filenames.fill_from_device(
+        exec_arguments.output_file, firewall
+    )
     file_log.info(f"Exporting {export_type.value} for {exec_arguments.device_str}")
     write_bytes = b""
     if export_type == BackupTypeEnum.device_state:

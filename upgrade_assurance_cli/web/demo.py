@@ -15,7 +15,7 @@ import time
 
 from upgrade_assurance_cli.cli.actions import Comparison
 from upgrade_assurance_cli.cli.discovery import DiscoveredFirewall
-from upgrade_assurance_cli.cli import capacity_run
+from upgrade_assurance_cli.cli import capacity_run, filenames
 from upgrade_assurance_cli.cli.capacity_collect import DeviceSnapshot
 from upgrade_assurance_cli.cli.limits import Limits
 from upgrade_assurance_cli.cli.exporter import (
@@ -105,6 +105,19 @@ def _serial(device, rnd: random.Random) -> str:
     return device.serial or "0079" + str(rnd.randint(10**10, 10**11 - 1))
 
 
+def _demo_name(kind: str, device, rnd: random.Random, suffix: str = ".json") -> str:
+    """The standard file name (see `filenames`), as the real tool would write it for this device."""
+    model = rnd.choice(["PA-3220", "PA-440", "PA-5220", "PA-460"])
+    return filenames.build(
+        kind,
+        device.hostname,
+        name=device.name,
+        model=model,
+        serial=_serial(device, rnd),
+        extension=suffix,
+    )
+
+
 def _demo_ha(rnd: random.Random) -> dict:
     """A made-up HA state, so every group can be seen in the demo."""
     kind = rnd.choice(["active", "passive", "standalone", "standalone", "attention"])
@@ -181,7 +194,7 @@ class DemoActions:
             progress("Saving")
             _pause(0.1, 0.3, rnd)
             suffix = ".xml" if export_type == BackupTypeEnum.configuration else ".tgz"
-            name = f"{export_type.value.replace('-', '_')}_{device.hostname}_{_serial(device, rnd)}_{int(time.time())}{suffix}"
+            name = _demo_name(export_type.value, device, rnd, suffix)
             return DeviceResult(
                 device.hostname, True, output_file=str(folder / name), name=device.name
             )
@@ -251,10 +264,7 @@ class DemoActions:
                     "reason": reason,
                 }
             store_path.mkdir(parents=True, exist_ok=True)
-            target = (
-                store_path
-                / f"readiness_{device.hostname}_{_serial(device, rnd)}_{int(time.time())}.json"
-            )
+            target = store_path / _demo_name("readiness", device, rnd)
             target.write_text(json.dumps(report, indent=2))
             return DeviceResult(
                 device.hostname, True, output_file=str(target), name=device.name
@@ -275,9 +285,8 @@ class DemoActions:
                 )
             progress("Taking snapshots")
             _pause(1.0, 2.0, rnd)
-            target = (
-                pathlib.Path(snapshot_store_path)
-                / f"snapshot_{device.hostname}_{_serial(device, rnd)}_{int(time.time())}.json"
+            target = pathlib.Path(snapshot_store_path) / _demo_name(
+                "snapshot", device, rnd
             )
             return DeviceResult(
                 device.hostname, True, output_file=str(target), name=device.name
@@ -447,7 +456,11 @@ class DemoActions:
         # every second device already has a baseline snapshot, so both outcomes can be seen
         return {
             d.hostname: (
-                pathlib.Path(f"snapshot_{d.hostname}_1700000000.json")
+                pathlib.Path(
+                    filenames.build(
+                        "snapshot", d.hostname, name=d.name, when=1700000000
+                    )
+                )
                 if i % 2 == 0
                 else None
             )

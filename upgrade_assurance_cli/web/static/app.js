@@ -309,6 +309,16 @@ function linkify(text) {
   out.push(value.slice(last));
   return out;
 }
+/* A button that opens a short list of ways to take something away: an Export menu. `items`: [text, link, hint]. */
+function exportMenu(items, label = "Export") {
+  const box = h("details", { class: "menu" },
+    h("summary", { class: "btn small" }, icon("download"), label, icon("chevron")),
+    h("div", { class: "menu-list" }, items.map(([text, href, hint]) =>
+      h("a", { href, download: "", onclick: () => { box.open = false; } }, h("strong", null, text), hint ? h("span", { class: "small muted" }, hint) : null))));
+  return box;
+}
+document.addEventListener("click", (e) => { for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
+
 function badge(kind, text, ic) { return h("span", { class: "badge " + (kind || "") }, ic ? icon(ic) : null, text); }
 function loginBadge(login, source) {
   if (login === "set") return badge("ok", source === "own" ? "Own login" : source === "standalone" ? "Standalone login" : "Login set", "check");
@@ -382,6 +392,7 @@ function haCell(f) {
   const show = (el) => {
     if (!tip) { tip = h("div", { class: "tip", role: "tooltip" }); document.body.append(tip); }
     tip.textContent = el.getAttribute("data-tip");
+    tip.classList.toggle("wide", el.hasAttribute("data-tip-wide"));  // a longer text: a wider box
     tip.style.display = "block";
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
     const above = r.top > hh + 12;
@@ -885,7 +896,7 @@ async function InventoryPage(root) {
 /* ---- readiness: the checks to choose from, with their settings, the target version and saved profiles ---- */
 async function loadReadiness() {
   const info = await api("/api/readiness");
-  const rd = { info, target: "", profile: "", sel: {}, open: false, name: "" };
+  const rd = { info, target: "", profile: "", sel: {}, open: false, name: "", only: 0 };
   applyReadinessSelection(rd, info.standard);
   return rd;
 }
@@ -946,13 +957,23 @@ function readinessOptions(rd, onChange, onProfile) {
             rows.length > 1 ? h("button", { class: "btn small ghost", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { rows.splice(i, 1); redraw(); } }, icon("trash")) : null)),
           h("button", { class: "btn small", onclick: () => { rows.push({}); redraw(); } }, icon("plus"), "Add another"));
       }
-      return h("div", { class: "rd-row" + (state.on ? " on" : "") },
-        h("label", { class: "rd-main" }, cb, h("div", null, h("div", { class: "rd-title" }, c.label,
-          needsTarget && state.on && !rd.target.trim() ? h("span", { class: "rd-own warn" }, "needs a target version") : null), h("div", { class: "small muted" }, linkify(c.description)))),
+      // what clears the check is in the (i): hover it, or tab to it. A link in the text stays reachable beside the title.
+      const advisory = String(c.description || "").match(/https:\/\/[^\s<>"')]+/);
+      const plain = String(c.description || "").replace(/\s*https:\/\/[^\s<>"')]+/g, "").replace(/\s+([.,;:])/g, "$1").trim();
+      const prio = c.priority || 2;
+      return h("div", { class: "rd-row p" + prio + (state.on ? " on" : "") },
+        h("label", { class: "rd-main" }, cb, h("div", { class: "rd-head" },
+          h("span", { class: "rd-name" }, c.label),
+          h("button", { type: "button", class: "info-tip", "data-tip": PRIORITY_HINT[prio] + "\n\n" + plain, "data-tip-wide": "1",
+            "aria-label": "About " + c.label + " (" + PRIORITY_HINT[prio] + "): " + plain, onclick: (e) => e.preventDefault() }, icon("info")),
+          advisory ? h("a", { class: "rd-link", href: advisory[0].replace(/[.,;:]+$/, ""), target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, "Advisory") : null,
+          needsTarget && state.on && !rd.target.trim() ? h("span", { class: "rd-own warn" }, "needs a target version") : null)),
         body);
     };
     const parts = () => {
       const on = rd.info.checks.filter((c) => rd.sel[c.name].on).length;
+      const perPrio = { 1: 0, 2: 0, 3: 0 };
+      for (const c of rd.info.checks) perPrio[c.priority || 2] += 1;
       const profileNames = Object.keys(rd.info.profiles);
       const select = h("select", { "aria-label": "Profile", onchange: () => {
         rd.profile = select.value;
@@ -977,7 +998,7 @@ function readinessOptions(rd, onChange, onProfile) {
         oninput: () => { rd.target = targetIn.value; onChange(); } });
       targetIn.addEventListener("change", () => redraw());
       const groups = rd.info.categories.map((cat) => {
-        const list = rd.info.checks.filter((c) => c.category === cat);
+        const list = rd.info.checks.filter((c) => c.category === cat && (!rd.only || (c.priority || 2) === rd.only));
         return list.length ? h("div", { class: "rd-group" }, h("div", { class: "rd-cat" }, cat), list.map(row)) : null;
       });
       return [
@@ -985,7 +1006,18 @@ function readinessOptions(rd, onChange, onProfile) {
           h("label", { class: "field" }, h("span", { class: "label" }, "Version you are upgrading to"), targetIn)),
         h("div", { class: "rd-profile" }, select, nameIn, h("button", { class: "btn small", onclick: save }, "Save"),
           rd.profile ? h("button", { class: "btn small ghost", onclick: remove }, "Delete") : null),
-        h("div", { class: "rd-list" }, h("div", { class: "row", style: { margin: "16px 0 8px" } }, h("div", { class: "label grow" }, "Checks"), h("span", { class: "muted small" }, on + " of " + rd.info.checks.length + " on")), ...groups),
+        h("div", { class: "rd-list" },
+          h("div", { class: "rd-bar" },
+            h("div", { class: "label grow" }, "Checks"),
+            h("span", { class: "muted small" }, on + " of " + rd.info.checks.length + " on")),
+          h("div", { class: "chips rd-filter", role: "group", "aria-label": "Show checks by priority" },
+            h("button", { type: "button", class: "chip-btn" + (rd.only ? "" : " active"), "aria-pressed": String(!rd.only), onclick: () => { rd.only = 0; redraw(); } },
+              "All", h("span", { class: "n" }, rd.info.checks.length)),
+            [[1, "Blockers", "bad"], [2, "Warnings", "warn"], [3, "Notes", "info"]].map(([p, word, tone]) =>
+              h("button", { type: "button", class: "chip-btn" + (rd.only === p ? " active" : ""), "aria-pressed": String(rd.only === p), "data-tip": PRIORITY_HINT[p],
+                onclick: () => { rd.only = rd.only === p ? 0 : p; redraw(); } },
+                h("span", { class: "dot " + tone }), "P" + p + " " + word, h("span", { class: "n" }, perPrio[p])))),
+          ...groups),
       ];
     };
     setChildren(box, ...parts());
@@ -1621,10 +1653,18 @@ function mountJob(root, snap, opts = {}) {
       kids.push(alertBox("info", h("strong", null, "Login rejected. "), "Check the username and password for those devices, in the inventory or in the form, then run it again for just them."));
     }
     const extra = snap.extra || {};
-    if (extra.report && !flow) {  // the steps 1 to 6 workflow has no report of its own to show: the results are on the window page
+    const deviceReports = extra.reports || [];
+    if (deviceReports.length && !flow) {  // a capacity report for each device, opened on its own
+      kids.push(h("div", { class: "card" }, h("h2", { style: { marginBottom: "4px" } }, deviceReports.length > 1 ? "Capacity reports" : "Capacity report"),
+        h("p", { class: "hint", style: { marginBottom: "12px" } }, "One report for each device. Open it, or print it to PDF from the browser."),
+        table([
+          { label: "Device", render: (r) => deviceName({ host: r.host, name: r.name }) },
+          { label: "Report", w: "170px", render: (r) => h("a", { class: "btn small", href: "/api/reports/" + encodeURIComponent(r.report), target: "_blank", rel: "noopener" }, icon("file-text"), "Open the report") },
+        ], deviceReports)));
+    } else if (extra.report && !flow) {  // the steps 1 to 6 workflow has no report of its own to show: the results are on the window page
       kids.push(h("div", { class: "card" }, h("div", { class: "row" },
         h("div", { class: "grow" }, h("h2", null, snap.action === "commands" ? "Command output report" : "Capacity report"),
-          h("p", { class: "hint" }, (snap.action === "commands" ? "What every device returned for every command, in one page." : "One page with every device and a summary of them all.") + " Print it to PDF from the browser. Saved as " + extra.report + ".")),
+          h("p", { class: "hint" }, (snap.action === "commands" ? "What every device returned for every command, in one page." : "The report of this device.") + " Print it to PDF from the browser. Saved as " + extra.report + ".")),
         h("a", { class: "btn primary", href: "/api/reports/" + encodeURIComponent(extra.report), target: "_blank", rel: "noopener" }, icon(snap.action === "commands" ? "server" : "activity"), "Open the report"))));
     }
     if (extra.comparisons) {
@@ -1900,7 +1940,9 @@ async function DiscoverPage(root) {
             [...new Set(pl.existing.flatMap((f) => f.existing.map((e) => e.where)))].join(", ") + ". What should happen to " + (pl.existing.length === 1 ? "it" : "them") + "?"),
           h("div", { style: { marginTop: "10px" } },
             policy("update", "Update them where they already are (recommended)", "Fill in the missing hostname, serial and model. Nothing is duplicated."),
-            policy("also_add", "Update them there and also add them to '" + (pl.batch || "the batch") + "'", "They end up in both batches."))) : null,
+            policy("also_add",
+              (pl.batchExists ? "Also add them to the batch '" : "Create the new batch '") + (pl.batch || "the batch") + (pl.batchExists ? "'" : "' with them in it"),
+              "They stay where they are too, so they end up in both batches. Nothing is removed from the current one."))) : null,
         needsLogin ? h("div", { style: { margin: "18px 0 6px" } }, h("div", { class: "label" }, "What login do the firewalls being added use?"),
           loginChoice("ask", "Ask me when I run it", "Nothing is stored in the file."),
           canSame ? loginChoice("same", "The same login as this Panorama", "Copied onto each firewall being added.") : null,
@@ -2439,14 +2481,15 @@ function readinessChecksView(rs, checks, exportLinks) {
         h("span", { class: "small muted" }, "Report with the advice:"), ...exportLinks()), holder);
     }
 
-function capacityBody(cap) {
+function capacityBody(cap, exportScope) {
   const box = h("div");
   const c = cap.counts || {};
   const verdictKind = cap.verdict === "healthy" ? "ok" : cap.verdict === "warning" ? "warn" : cap.verdict ? "bad" : "";
   box.append(h("div", { class: "row", style: { marginBottom: "10px" } }, badge(verdictKind, String(cap.verdict || "").replace(/^./, (x) => x.toUpperCase())),
     cap.basis ? h("span", { class: "small muted" }, cap.basis) : null, cap.taken_at ? h("span", { class: "small muted" }, "read " + fmtWhen(cap.taken_at)) : null,
     ...["over", "critical", "warning"].filter((k) => c[k]).map((k) => badge("bad", c[k] + " " + k)), h("span", { class: "small muted" }, (c.ok || 0) + " within limits"),
-    h("span", { class: "grow" }), cap.report ? h("a", { class: "btn small", href: cap.report, target: "_blank", rel: "noopener" }, icon("file-text"), "Open the full report") : null));
+    h("span", { class: "grow" }), cap.report ? h("a", { class: "btn small", href: cap.report, target: "_blank", rel: "noopener" }, icon("file-text"), "Open the full report") : null,
+    exportScope ? exportMenu([["HTML", "/api/export/capacity?" + exportScope + "&format=html", "The report page of this device"], ["PDF", "/api/export/capacity?" + exportScope + "&format=pdf", "To hand over"]]) : null));
   if ((cap.utilization || []).length) {
     // what the firewall does and how busy its processors are: now, on average, the level it stayed under 95% of the time, and the peak
     const amount = (u, v) => v === null || v === undefined ? "-" : u.unit === "Mbps" ? (v >= 1000 ? (v / 1000).toFixed(2) + " Gbps" : v.toFixed(1) + " Mbps")
@@ -2571,14 +2614,15 @@ async function DevicePage(root, [raw]) {
     const FILE_STEP = { tsf: "tech_support", device_state: "device_state", configuration: "configuration", snapshot: "snapshot" };
     const filesOf = (kind) => (d.file_groups.find((g) => g.kind === kind) || { files: [], total: 0 });
 
-    const exportLinks = (cls) => [["csv", "CSV"], ["pdf", "PDF"]].map(([fmt, label]) => h("a", { class: "btn small " + (cls || ""), href: "/api/export/readiness?device=" + encodeURIComponent(d.host) + (wname ? "&window=" + encodeURIComponent(wname) : "") + "&format=" + fmt, download: "" }, icon("download"), label));
+    const scope = "device=" + encodeURIComponent(d.host) + (wname ? "&window=" + encodeURIComponent(wname) : "");
+    const exportLinks = () => [exportMenu([["CSV", "/api/export/readiness?" + scope + "&format=csv", "For a spreadsheet"], ["PDF", "/api/export/readiness?" + scope + "&format=pdf", "To hand over"]])];
 
     const readinessDetail = () => readinessChecksView(d.readiness, d.readiness_checks || [], exportLinks);
 
     function stepDetail(st) {
       if (st.state === "na") return null;
       if (st.id === "readiness") return st.state === "todo" ? null : readinessDetail();
-      if (st.id === "capacity") return st.state === "todo" || !d.capacity ? null : capacityBody(d.capacity);
+      if (st.id === "capacity") return st.state === "todo" || !d.capacity ? null : capacityBody(d.capacity, scope);
       if (st.id === "compare") {
         const post = d.post_upgrade;
         if (st.state === "todo" || !post) return null;
@@ -2805,13 +2849,14 @@ function capacityGridOf(rows) {
   const have = rows.filter((r) => r.capacity_brief);
   const cats = [];
   for (const r of have) for (const c of Object.keys(r.capacity_brief.categories)) if (!cats.includes(c)) cats.push(c);
-  const head = h("tr", null, h("th", { class: "rg-dev" }, "Device"), h("th", null, "Verdict"), cats.map((c) => h("th", { class: "rg-col", title: c }, h("span", null, c))));
+  const head = h("tr", null, h("th", { class: "rg-dev" }, "Device"), h("th", null, "Verdict"), cats.map((c) => h("th", { class: "rg-col", title: c }, h("span", null, c))), h("th", null, "Report"));
   const body = have.map((r) => {
     const b = r.capacity_brief, kind = b.verdict === "healthy" ? "ok" : b.verdict === "warning" ? "warn" : "bad";
     return h("tr", { class: "rg-row-plain" },
       h("td", { class: "rg-dev" }, h("div", null, devLink(r.host, r.host, "mono")), r.name ? h("div", { class: "small muted" }, r.name) : null),
       h("td", null, badge(kind, String(b.verdict || "").replace(/^./, (x) => x.toUpperCase())), b.basis ? h("div", { class: "small muted", style: { marginTop: "4px" } }, b.basis) : null),
       cats.map((c) => { const st = b.categories[c]; return h("td", { class: "rg-cell" }, st ? h("span", { class: "rg-mark s-" + CAP_MARK[st], title: c + ": " + (CAP_STATUS[st] || CAP_STATUS.unknown)[1] }, MARK[CAP_MARK[st]]) : h("span", { class: "faint" }, "")); }),
+      h("td", null, b.report ? h("a", { class: "btn small", href: b.report, target: "_blank", rel: "noopener", title: "The capacity report of " + r.host }, icon("file-text"), "Open") : h("span", { class: "faint" }, "")),
     );
   });
   return h("div", { class: "table-wrap" }, h("table", { class: "rg" }, h("thead", null, head), h("tbody", null, body)));
@@ -3056,9 +3101,10 @@ async function WindowPage(root, [raw]) {
       }
       if (skippable.length && !step.manual) buttons.push(h("button", { class: "btn small ghost", onclick: () => mark(step.id, skippable, "skipped") }, "Skip for " + skippable.length));
       if (skipped.length) buttons.push(h("button", { class: "btn small ghost", onclick: () => mark(step.id, skipped, null) }, "Undo skip (" + skipped.length + ")"));
-      // the capacity report covers all its devices in one file, and the readiness report can be taken away as a spreadsheet or a PDF
-      if (step.id === "capacity" && (data.reports || []).length) buttons.push(h("a", { class: "btn small", href: data.reports[0].url, target: "_blank", rel: "noopener" }, icon("file-text"), "Open the capacity report"));
-      if (step.id === "readiness" && rows.some((r) => r.readiness_checks)) for (const [fmt, label] of [["csv", "CSV"], ["pdf", "PDF"]]) buttons.push(h("a", { class: "btn small", href: "/api/export/readiness?window=" + encodeURIComponent(name) + "&format=" + fmt, download: "", title: "Report with the advice, as a " + label }, icon("download"), label));
+      // every device has its own capacity report, opened from its row; the readiness report can be taken away as a spreadsheet or a PDF
+      if (step.id === "capacity" && (data.reports || []).length === 1) buttons.push(h("a", { class: "btn small", href: data.reports[0].url, target: "_blank", rel: "noopener" }, icon("file-text"), "Open the capacity report"));
+      if (step.id === "readiness" && rows.some((r) => r.readiness_checks)) buttons.push(exportMenu([["CSV", "/api/export/readiness?window=" + encodeURIComponent(name) + "&format=csv", "Every device, with the advice, for a spreadsheet"], ["PDF", "/api/export/readiness?window=" + encodeURIComponent(name) + "&format=pdf", "Every device, with the advice, to hand over"]]));
+      if (step.id === "capacity" && rows.some((r) => r.capacity_brief)) buttons.push(exportMenu([["PDF", "/api/export/capacity?window=" + encodeURIComponent(name) + "&format=pdf", "One document with every device"], ["HTML", "/api/export/capacity?window=" + encodeURIComponent(name) + "&format=html", "The report page of each device, in one zip"]]));
       const counts = [finished ? finished + " done" + (c.accepted ? " (" + c.accepted + " accepted)" : "") : null, c.attention ? c.attention + " need attention" : null, c.skipped ? c.skipped + " skipped" : null,
         applicable - finished - c.skipped - c.attention ? (applicable - finished - c.skipped - c.attention) + " to do" : null, c.na ? c.na + " not applicable" : null].filter(Boolean).join(" · ");
       return h("div", { class: "path-step s-" + kind + (current ? " cur" : ""), id: "step-" + step.id },
@@ -3206,11 +3252,11 @@ async function ResultsPage(root, _match, params = {}) {
     h("div", { class: "alert-body row" }, h("div", { class: "grow" }, "Showing the " + plural(only.size, "device") + " of that run."), h("a", { class: "btn small", href: "#/results" }, "Show every device"))));
   const failing = data.rows.filter((r) => r.failed_checks_count > 0).length;
   root.append(h("div", { class: "grid stats", style: { marginBottom: "16px" } }, stat(data.rows.length, "Reports"), stat(data.rows.length - failing, "All checks passing"), stat(failing, "With failures")));
-  const kind = { readiness: "info", snapshotr: "warn", capacity: "ok" };
-  const REPORT_LABEL = { readiness: "Readiness", snapshotr: "Post-upgrade comparison", capacity: "Capacity" };
+  const kind = { readiness: "info", "post-upgrade": "warn", capacity: "ok" };
+  const REPORT_LABEL = { readiness: "Readiness", "post-upgrade": "Post-upgrade comparison", capacity: "Capacity" };
   const typeLabel = (r) => REPORT_LABEL[r.report_type] || r.report_type;
   const show = async (r) => {
-    if (r.report_type === "snapshotr") {  // the numbers, as on the device page, not just pass and fail
+    if (r.report_type === "post-upgrade") {  // the numbers, as on the device page, not just pass and fail
       try {
         const post = await api("/api/results/post-upgrade?device=" + encodeURIComponent(r.device) + "&timestamp=" + encodeURIComponent(r.timestamp));
         return openPostDrawer({ host: r.device, name: r.name || "", post_upgrade: post, full: true, when: r.timestamp }, null);
@@ -3259,7 +3305,7 @@ async function ResultsPage(root, _match, params = {}) {
     h("div", { class: "grow", style: { minWidth: "220px", maxWidth: "340px" } }, searchEl),
     h("label", { class: "field-inline" }, h("span", { class: "small muted" }, "Show"),
       h("select", { "aria-label": "Kind of report", onchange: (e) => { only_kind = e.target.value; draw(); } },
-        [["", "All reports"], ["readiness", "Readiness"], ["snapshotr", "Post-upgrade comparisons"], ["capacity", "Capacity"]].map(([v, l]) => h("option", { value: v, selected: v === only_kind }, l + (v ? " (" + data.rows.filter((r) => r.report_type === v).length + ")" : " (" + data.rows.length + ")"))))),
+        [["", "All reports"], ["readiness", "Readiness"], ["post-upgrade", "Post-upgrade comparisons"], ["capacity", "Capacity"]].map(([v, l]) => h("option", { value: v, selected: v === only_kind }, l + (v ? " (" + data.rows.filter((r) => r.report_type === v).length + ")" : " (" + data.rows.length + ")"))))),
     h("label", { class: "row", style: { gap: "8px" } }, (() => { const all = h("input", { type: "checkbox", checked: visible().length > 0 && visible().every((r) => picked.has(r)), onchange: () => { if (all.checked) visible().forEach((r) => picked.add(r)); else visible().forEach((r) => picked.delete(r)); draw(); } }); all.indeterminate = visible().some((r) => picked.has(r)) && !visible().every((r) => picked.has(r)); return all; })(), h("span", { class: "small" }, "Select all shown")),
     h("span", { class: "grow small muted" }, picked.size ? picked.size + " selected" + (picked.size - visible().filter((r) => picked.has(r)).length ? " (" + (picked.size - visible().filter((r) => picked.has(r)).length) + " not shown by the filter)" : "") : "",
       picked.size ? h("button", { class: "btn small ghost", style: { marginLeft: "8px" }, onclick: () => { picked.clear(); draw(); } }, "Clear selection") : null),

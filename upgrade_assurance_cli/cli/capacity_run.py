@@ -1,8 +1,7 @@
 """A capacity run: analyze tech support files, judge each firewall, keep the result, write the report.
 
 The files can be ones exported earlier, or exported from the firewalls named for the run. Each is handled in its own
-worker, with progress and with a stop honored at every step, then everything is judged together and one report is
-written.
+worker, with progress and with a stop honored at every step, then each is judged and gets a report of its own.
 """
 
 import datetime
@@ -12,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from upgrade_assurance_cli.cli import capacity_analyze as analyze_module
+from upgrade_assurance_cli.cli import filenames
 from upgrade_assurance_cli.cli.capacity_analyze import (
     DEFAULT_CRITICAL,
     DEFAULT_WARNING,
@@ -84,16 +84,36 @@ class Options:
     notes: list[str] = field(default_factory=list)
 
 
+def _taken(snapshot: DeviceSnapshot) -> datetime.datetime:
+    taken = snapshot.taken_at or datetime.datetime.now()
+    return (
+        taken if taken.tzinfo else taken.astimezone()
+    )  # a reading made without a zone is in local time
+
+
 def stored_name(snapshot: DeviceSnapshot) -> str:
-    """capacity_<address>_<serial>_<time>.json, like the other results (the time is when the reading was made)."""
-    when = int((snapshot.taken_at or datetime.datetime.now()).timestamp())
-    parts = [
+    """The name of a device's capacity result (see `filenames`); its time is when the reading was made."""
+    return filenames.build(
         "capacity",
-        (snapshot.host or snapshot.hostname or "device").replace(":", "-"),
-        snapshot.serial,
-        str(when),
-    ]
-    return "_".join(p for p in parts if p) + ".json"
+        snapshot.host or snapshot.hostname or "device",
+        name=snapshot.hostname,
+        model=snapshot.model,
+        serial=snapshot.serial,
+        when=_taken(snapshot),
+    )
+
+
+def report_name(snapshot: DeviceSnapshot, when) -> str:
+    """The name of the report of one device: named like its result, with the time the report was made."""
+    return filenames.build(
+        "capacity-report",
+        snapshot.host or snapshot.hostname or "device",
+        name=snapshot.hostname,
+        model=snapshot.model,
+        serial=snapshot.serial,
+        when=when,
+        extension=".html",
+    )
 
 
 def summary(analysis: Analysis) -> str:
@@ -157,7 +177,7 @@ def finish(
     """
     limits = options.limits or Limits()
     analyses: list[Analysis] = []
-    stored: list[pathlib.Path] = []
+    stored: list[tuple[DeviceResult, pathlib.Path]] = []
     for result in results:
         snapshot = snapshots.get(result.hostname)
         if not result.success or snapshot is None:
@@ -173,29 +193,31 @@ def finish(
             json.dumps(analyze_module.stored_form(analysis), indent=2, default=str),
             encoding=ENCODING,
         )
-        stored.append(target)
+        stored.append((result, target))
         result.output_file = str(target)
         result.message = summary(analysis)
         result.name = result.name or snapshot.hostname
         result.details = {"verdict": analysis.verdict, "counts": analysis.counts}
     if analyses and options.report_path is not None:
         options.report_path.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        report = options.report_path / f"capacity-report_{stamp}.html"
-        report.write_text(render_report(analyses), encoding="utf-8")
-        log.info(f"Capacity report written to {report}")
-        for (
-            target
-        ) in (
-            stored
-        ):  # each result says which report it is in, so it can be found from the device
+        stamp = datetime.datetime.now(tz=datetime.UTC)
+        for analysis, (result, target) in zip(analyses, stored):
+            # one report for each device, so each can be opened, kept and shared on its own
+            report = options.report_path / report_name(analysis.snapshot, stamp)
+            report.write_text(render_report([analysis]), encoding="utf-8")
             data = json.loads(target.read_text(encoding=ENCODING))
-            data["report"] = report.name
+            result.details["report"] = (
+                report.name
+            )  # so a run can list a report for each device
+            data["report"] = (
+                report.name
+            )  # the result says which report it is in, so it can be found from the device
             target.write_text(
                 json.dumps(data, indent=2, default=str), encoding=ENCODING
             )
-        if options.on_report:
-            options.on_report(report)
+            if options.on_report:
+                options.on_report(report)
+        log.info(f"{len(analyses)} capacity report(s) written to {options.report_path}")
     return analyses
 
 

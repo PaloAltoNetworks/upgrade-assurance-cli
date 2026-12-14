@@ -28,7 +28,7 @@ import tempfile
 import time
 from typing import Any
 
-from upgrade_assurance_cli.cli import readiness, snapshots
+from upgrade_assurance_cli.cli import filenames, readiness, snapshots
 
 # What the stages are called, in order.
 STAGES = [
@@ -55,12 +55,12 @@ class Kind:
 KINDS = {
     k.key: k
     for k in (
-        Kind("tech_support", "Tech support file", "tech_support", (".tgz",)),
-        Kind("device_state", "Device state", "device_state", (".tgz",)),
+        Kind("tech_support", "Tech support file", "tech-support", (".tgz",)),
+        Kind("device_state", "Device state", "device-state", (".tgz",)),
         Kind("configuration", "Configuration", "configuration", (".xml",)),
         Kind("snapshot", "Snapshot", "snapshot", (".json",)),
         Kind("readiness", "Readiness result", "readiness", (".json",)),
-        Kind("post_upgrade", "Post-upgrade result", "snapshotr", (".json",)),
+        Kind("post_upgrade", "Post-upgrade result", "post-upgrade", (".json",)),
         Kind("capacity", "Capacity result", "capacity", (".json",)),
     )
 }
@@ -134,19 +134,15 @@ class Library:
 
 
 def parse_name(name: str, spec: Kind) -> tuple[str, str | None, int] | None:
-    """<prefix>_<device>[_<serial>]_<time><extension> into (device, serial, time)."""
-    if not name.startswith(spec.prefix + "_"):
+    """A file name into (device address, serial, time), when it is the name of a file of that kind: standard or old form."""
+    parsed = filenames.parse(name)
+    if (
+        parsed is None
+        or parsed.type != spec.prefix
+        or parsed.extension not in spec.extensions
+    ):
         return None
-    for extension in spec.extensions:
-        if name.endswith(extension):
-            body = name[len(spec.prefix) + 1 : -len(extension)]
-            break
-    else:
-        return None
-    parts = body.split("_")
-    if len(parts) not in (2, 3) or not parts[-1].isdigit():
-        return None
-    return parts[0], (parts[1] if len(parts) == 3 else None), int(parts[-1])
+    return parsed.address, parsed.serial, parsed.epoch
 
 
 def _matches(item: dict, host: str, serial: str | None) -> bool:
@@ -757,6 +753,24 @@ def since_for(
     if started is not None:
         return max(started, restarted)
     return max(time.time() - max_age_hours * 3600, restarted)
+
+
+def governing_window(
+    windows: dict[str, dict], host: str, prefer: str | None = None
+) -> str | None:
+    """The window whose workflow a device's pages follow: the one asked for, if the device is in it and it is active;
+    otherwise the active window that started last. One rule for every page, so the device page, the list of devices
+    and the window page always show the same steps."""
+    active = {
+        name: window
+        for name, window in windows.items()
+        if host in (window.get("devices") or []) and window_status(window) == "active"
+    }
+    if prefer in active:
+        return prefer
+    if not active:
+        return None
+    return max(active, key=lambda name: (window_since(active[name]) or 0.0, name))
 
 
 def clear_restart(path: pathlib.Path | None, host: str) -> None:

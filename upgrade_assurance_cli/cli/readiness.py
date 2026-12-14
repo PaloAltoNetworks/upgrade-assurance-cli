@@ -214,12 +214,12 @@ CATALOG: list[dict] = [
 # P3: good to know. Change a priority here and every verdict, grid and report follows.
 PRIORITY = {
     "ha": 1, "candidate_config": 1, "config_locks": 1, "jobs": 1,
-    "disk_usage": 1, "target_image": 2, "recent_backup": 1, "active_support": 1,
-    "ntp_sync": 2, "panorama": 2, "content_minimum": 1, "vm_memory": 1, "panorama_disk": 2, "expired_licenses": 2, "environmentals": 2, "dynamic_updates": 2,
+    "disk_usage": 1, "target_image": 2, "recent_backup": 2, "active_support": 1,
+    "ntp_sync": 2, "panorama": 1, "content_minimum": 1, "vm_memory": 1, "panorama_disk": 1, "expired_licenses": 2, "environmentals": 2, "dynamic_updates": 2,
     "expired_certificates": 2, "url_cloud_connectivity": 2, "advanced_services_connectivity": 2,
-    "device_root_certificate_issue": 2, "cdss_and_panorama_certificate_issue": 2, "device_certificate": 2,
-    "planes_clock_sync": 3, "certificates_requirements": 3, "content_version": 3, "global_jumbo_frame": 3,
-    "arp_entry_exist": 3, "ip_sec_tunnel_status": 3, "session_exist": 3, "scheduled_backup": 3, "master_key": 3, "ha_preemption": 1, "chassis_ready": 1, "config_size": 2,
+    "device_root_certificate_issue": 3, "cdss_and_panorama_certificate_issue": 2, "device_certificate": 2,
+    "planes_clock_sync": 2, "certificates_requirements": 2, "content_version": 3, "global_jumbo_frame": 2,
+    "arp_entry_exist": 2, "ip_sec_tunnel_status": 2, "session_exist": 2, "scheduled_backup": 3, "master_key": 3, "ha_preemption": 1, "chassis_ready": 1, "config_size": 2,
     "mlav_connectivity": 3, "ace_connectivity": 3, "recent_crashes": 2, "custom_commands": 2,
 }  # fmt: skip
 # Checks that make no sense on Panorama, and the ones that only make sense there. Everything else applies to both.
@@ -1526,7 +1526,7 @@ REMEDIATION = {
     "config_locks": "Ask the administrator who holds the lock to release it, or remove it.",
     "jobs": "Wait for the running jobs to finish.",
     "ntp_sync": "Configure a reachable NTP server and wait for the clock to synchronize.",
-    "planes_clock_sync": "Fix the NTP configuration; the clocks then agree.",
+    "planes_clock_sync": "Fix the NTP configuration; the clocks then agree. If the difference stays above the limit, collect a tech support file and open a case with Palo Alto Networks Support (TAC).",
     "panorama": "Restore the connection to Panorama.",
     "expired_licenses": "Renew or remove the expired licenses.",
     "active_support": "Renew the support contract, and make sure the device can reach the update server.",
