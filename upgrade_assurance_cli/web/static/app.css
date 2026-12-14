@@ -449,6 +449,23 @@ td.nowrap, th.nowrap { white-space: nowrap; overflow-wrap: normal; }
 .rd-main { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .rd-main input { margin-top: 3px; }
 .rd-title { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 22px; font-weight: 600; }
+.rd-name { color: var(--text); }
+.rd-link { font-size: 0.74rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.rd-link:hover { border-color: var(--accent); }
+/* the priority of a check is the color of a thin bar on its row; the filter above uses the same colors */
+.rd-row { position: relative; }
+.rd-row::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--faint); opacity: 0.55; }
+.rd-row.p1::before { background: var(--bad); opacity: 0.9; }
+.rd-row.p2::before { background: var(--warn); opacity: 0.9; }
+.rd-row.p3::before { background: var(--info); opacity: 0.9; }
+/* the small (i): the priority and what clears the check, shown on hover or focus */
+.info-tip { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--faint); cursor: help; transition: color 0.15s ease, background 0.15s ease; }
+.info-tip svg { width: 14px; height: 14px; }
+.info-tip:hover, .info-tip:focus-visible { color: var(--accent); background: var(--info-bg); outline: none; }
+.rd-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 16px 0 8px; }
+.rd-filter { margin-bottom: 6px; }
 .rd-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; margin: 10px 0 4px 30px; }
 .rd-param { display: block; font-size: 0.8rem; color: var(--muted); }
 .rd-param span { display: block; margin-bottom: 4px; }
@@ -675,6 +692,7 @@ select.mini-select { padding: 3px 8px; font-size: 0.85rem; width: auto; min-widt
 /* the step numbers of a device: a tooltip, and a click that goes to the step */
 .tip { position: fixed; z-index: 90; display: none; max-width: 300px; white-space: pre-line; padding: 7px 10px; border-radius: 8px; font-size: 0.8rem; line-height: 1.35; pointer-events: none;
   background: var(--text); color: var(--bg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.tip.wide { max-width: 380px; text-align: left; }
 button.pd { padding: 0; cursor: pointer; font-family: inherit; }
 button.pd:hover, button.pd:focus-visible { transform: scale(1.12); outline: none; border-color: var(--accent); }
 
@@ -725,3 +743,14 @@ button.pd:hover, button.pd:focus-visible { transform: scale(1.12); outline: none
 .wf-notes ul { margin: 6px 0 0; }
 .wf-go { margin-top: 14px; }
 @media (max-width: 760px) { .wf-sec-body { margin-left: 0; } .wf-sec-head { flex-direction: column; gap: 6px; } }
+
+/* an Export menu: a button that opens a short list */
+.menu { position: relative; display: inline-block; }
+.menu > summary { list-style: none; cursor: pointer; user-select: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary svg:last-child { width: 14px; height: 14px; transform: rotate(90deg); margin-left: 2px; transition: transform 0.15s ease; }
+.menu[open] > summary svg:last-child { transform: rotate(-90deg); }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 230px; padding: 6px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
+.menu-list a { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.menu-list a:hover, .menu-list a:focus-visible { background: var(--panel-hover); outline: none; }

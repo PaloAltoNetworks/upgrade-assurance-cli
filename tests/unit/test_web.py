@@ -1,3 +1,4 @@
+import datetime
 import http.client
 import json
 import pathlib
@@ -12,6 +13,8 @@ from upgrade_assurance_cli.cli.exporter import BackupTypeEnum
 from upgrade_assurance_cli.cli.inventory import load_inventory
 from upgrade_assurance_cli.cli.progress import reporter_for, run_with_progress
 from upgrade_assurance_cli.cli.results import DeviceResult
+from upgrade_assurance_cli.cli import filenames
+from upgrade_assurance_cli.web import hub
 from upgrade_assurance_cli.web.server import make_server
 from upgrade_assurance_cli.web.service import ApiError, Service
 
@@ -2472,13 +2475,38 @@ def test_the_results_name_the_device_and_open_a_comparison_with_its_numbers(
         f"snapshotr_10.0.0.1_0001_{stamp}.json",
         json.dumps(result).encode(),
     )
-    row = next(r for r in service.results()["rows"] if r["report_type"] == "snapshotr")
+    row = next(
+        r for r in service.results()["rows"] if r["report_type"] == "post-upgrade"
+    )
     assert row["name"]  # the hostname of the device from the inventory
     detail = service.result_post_upgrade(row["device"], row["timestamp"])
     assert detail["items"][0]["name"] == "session_stats"
     assert detail["items"][0]["changed_count"] == 1
     with pytest.raises(ApiError):
         service.result_post_upgrade(row["device"], "2000-01-01T00:00:00")
+
+
+def test_files_in_the_standard_name_are_found_like_the_old_ones(service, tmp_path):
+    t = _stamp(1)
+    when = filenames.stamp(t)
+    _put(
+        tmp_path / "snapshots",
+        f"snapshot_fw-a_10.0.0.1_PA-440_0001_{when}.json",
+        b"{}",
+    )
+    _put(
+        tmp_path / "store",
+        f"readiness_fw-a_10.0.0.1_PA-440_0001_{when}.json",
+        b"{}",
+    )
+    files = service.library.everything()
+    for kind in ("snapshot", "readiness"):
+        (found,) = files[kind]
+        assert (found["host"], found["serial"], found["timestamp"]) == (
+            "10.0.0.1",
+            "0001",
+            t,
+        )
 
 
 def test_a_window_carries_the_post_upgrade_counts_of_its_devices(service, tmp_path):
@@ -2786,3 +2814,130 @@ def test_the_snapshot_form_is_told_which_kind_of_device_it_is_for(service):
         "pano_devices",
         "pano_ha",
     }
+
+
+# ---- the device page follows the same workflow as the window ----------------------------------------------------
+
+
+def _start_window_at(service, name, hours_ago):
+    """Makes a window's workflow start that long ago (a window made now starts now)."""
+    windows = hub.load_windows(service.windows_path)
+    windows[name]["started"] = datetime.datetime.fromtimestamp(
+        time.time() - hours_ago * 3600
+    ).isoformat(timespec="seconds")
+    hub._write_windows(service.windows_path, windows)
+
+
+def test_the_device_page_shows_what_its_window_shows_for_every_step(service, tmp_path):
+    service.save_window({"name": "W", "devices": ["10.0.0.1"]})
+    _leave_results(tmp_path, hours_ago=-1)  # work done after the window started
+    service.mark_step(
+        {"name": "W", "step": "tsf", "devices": ["10.0.0.1"], "mark": "skipped"}
+    )
+    window_steps, _ = _path_of(service.window_view("W"))
+    device_steps = {s["id"]: s for s in service.device_hub("10.0.0.1")["path"]}
+    # every step of the path, whatever the path holds in future: the two pages never differ
+    assert list(window_steps) == [step["id"] for step in hub.PATH]
+    assert device_steps == window_steps
+    assert any(s["state"] == "done" for s in device_steps.values())  # not an empty page
+
+
+def test_a_device_in_two_windows_follows_the_one_that_started_last(service, tmp_path):
+    service.save_window({"name": "Alpha", "devices": ["10.0.0.1"]})
+    service.save_window({"name": "Zeta", "devices": ["10.0.0.1"]})
+    _start_window_at(service, "Alpha", 48)
+    _start_window_at(service, "Zeta", 2)
+    _leave_results(tmp_path, hours_ago=5)  # after Alpha started, before Zeta did
+
+    page = service.device_hub("10.0.0.1")
+    assert page["path_window"] == "Zeta"  # the latest, not the first by name
+    assert not any(s["state"] == "done" for s in page["path"])
+    zeta_steps, _ = _path_of(service.window_view("Zeta"))
+    assert {s["id"]: s for s in page["path"]} == zeta_steps
+
+    chosen = service.device_hub(
+        "10.0.0.1", window="Alpha"
+    )  # a window can still be picked
+    assert chosen["path_window"] == "Alpha"
+    assert any(s["state"] == "done" for s in chosen["path"])
+    alpha_steps, _ = _path_of(service.window_view("Alpha"))
+    assert {s["id"]: s for s in chosen["path"]} == alpha_steps
+
+    fleet = {r["host"]: r for r in service.fleet()["rows"]}["10.0.0.1"]
+    assert (
+        fleet["path_window"] == "Zeta" and fleet["path"] == page["path"]
+    )  # the list agrees too
+
+
+# ---- exporting the capacity results ------------------------------------------------------------------------------
+
+
+def _leave_capacity(tmp_path, service, host, serial, report=True, hours_ago=0):
+    """A saved capacity result for a device, with its own report page."""
+    when = _stamp(hours_ago)
+    data = {
+        "device": {"host": host, "hostname": f"fw-{serial}", "serial": serial, "model": "PA-440",
+                   "taken_at": "2026-12-01T10:00:00"},
+        "verdict": "attention", "counts": {"warning": 1, "critical": 0, "over": 0}, "basis": "Current reading",
+        "utilization": [{"key": "cpu", "title": "Management CPU", "unit": "%", "limit": 100, "now": 40,
+                         "average": 30, "peak": 90, "status": "warning"}],
+        "findings": [{"key": "sessions", "label": "Sessions", "category": "Performance", "current": 1000,
+                      "limit": 4000, "percent": 25, "basis_percent": 25, "status": "ok", "notes": []}],
+        "notes": [],
+    }  # fmt: skip
+    if report:
+        name = f"capacity-report_{host}_{serial}_2026-12-01_100000.html"
+        _put(service.report_path, name, f"<html>{host}</html>".encode())
+        data["report"] = name
+    _put(
+        tmp_path / "store",
+        f"capacity_{host}_{serial}_{when}.json",
+        json.dumps(data).encode(),
+    )
+
+
+def test_a_window_exports_its_capacity_as_one_pdf_or_a_zip_of_reports(
+    service, tmp_path
+):
+    import io
+    import zipfile
+
+    service.save_window({"name": "W", "devices": ["10.0.0.1", "10.0.0.2"]})
+    _leave_capacity(tmp_path, service, "10.0.0.1", "0001", hours_ago=-1)
+    _leave_capacity(tmp_path, service, "10.0.0.2", "0002", hours_ago=-1)
+
+    name, kind, body = service.capacity_export("W", None, "pdf")
+    assert (
+        kind == "application/pdf" and body.startswith(b"%PDF") and name.endswith(".pdf")
+    )
+    for host in ("fw-0001", "fw-0002"):
+        assert host.encode() in body  # every device is in the one document
+
+    name, kind, body = service.capacity_export("W", None, "html")
+    assert kind == "application/zip" and name.endswith(".zip")
+    names = zipfile.ZipFile(io.BytesIO(body)).namelist()
+    assert sorted(names) == sorted(  # one page for each device, as they were made
+        f"capacity-report_10.0.0.{n}_000{n}_2026-12-01_100000.html" for n in (1, 2)
+    )
+
+
+def test_one_device_exports_its_own_report_page(service, tmp_path):
+    _leave_capacity(tmp_path, service, "10.0.0.1", "0001")
+    name, kind, body = service.capacity_export(None, "10.0.0.1", "html")
+    assert kind.startswith("text/html") and body == b"<html>10.0.0.1</html>"
+    assert service.capacity_export(None, "10.0.0.1", "pdf")[2].startswith(b"%PDF")
+
+
+def test_a_capacity_export_says_when_there_is_nothing_to_export(service, tmp_path):
+    service.save_window({"name": "W", "devices": ["10.0.0.1"]})
+    _leave_capacity(
+        tmp_path, service, "10.0.0.1", "0001", hours_ago=5
+    )  # from before the window
+    with pytest.raises(ApiError):
+        service.capacity_export("W", None, "pdf")
+    with pytest.raises(ApiError):
+        service.capacity_export("W", None, "docx")
+    _leave_capacity(tmp_path, service, "10.0.0.2", "0002", report=False)
+    with pytest.raises(ApiError):  # a result whose page was removed still has its PDF
+        service.capacity_export(None, "10.0.0.2", "html")
+    assert service.capacity_export(None, "10.0.0.2", "pdf")[2].startswith(b"%PDF")

@@ -314,7 +314,9 @@ def test_recent_backup_looks_for_this_firewalls_exports(tmp_path):
     (tmp_path / "device-states").mkdir()
     proxy = Proxy(serial="0079ABC")
     context = {"backup_path": tmp_path}
-    assert run_own("recent_backup", proxy, **context)["status"] == "FAIL"
+    assert (
+        run_own("recent_backup", proxy, **context)["status"] == "WARNING"
+    )  # a P2 finding
     mine = tmp_path / "device-states" / "device_state_10.0.0.1_0079ABC_170.tgz"
     other = tmp_path / "device-states" / "device_state_10.0.0.2_0079ZZZ_170.tgz"
     mine.write_text("x"), other.write_text("x")
@@ -322,7 +324,7 @@ def test_recent_backup_looks_for_this_firewalls_exports(tmp_path):
     old = time.time() - 3 * 86400
     os.utime(mine, (old, old))
     stale = run_own("recent_backup", proxy, {"max_age_days": 1}, **context)
-    assert stale["status"] == "FAIL" and "days old" in stale["reason"]
+    assert stale["status"] == "WARNING" and "days old" in stale["reason"]
     assert (
         run_own("recent_backup", proxy, {"max_age_days": 7}, **context)["status"]
         == "SUCCESS"
@@ -899,7 +901,7 @@ def test_a_firewall_without_a_panorama_skips_that_check_instead_of_erroring():
     )
     assert (
         readiness.run_one(down, "panorama", {}, {"is_panorama": False})["status"]
-        == "WARNING"  # a P2 finding is a warning, not a failure
+        == "FAIL"  # a P1 finding fails
     )
 
 

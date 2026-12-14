@@ -63,7 +63,7 @@ only the two figures that tell how busy it is: the **management plane CPU** and 
 read the same way as a firewall's (from the management plane monitor log, `mp-monitor.log` and its rotated copies). The page for a Panorama has no
 tables of rows, and the "Where each number comes from" page names the log the readings came from.
 
-New and earlier files can be mixed in one report. When a firewall is managed by Panorama, the configuration counted is the
+New and earlier files can be used in the same run, and each device gets a report of its own. When a firewall is managed by Panorama, the configuration counted is the
 one the firewall runs, which includes what Panorama has pushed to it.
 
 **Maximum Capacity** is the limit Palo Alto Networks publishes for the firewall model on its product selection page,

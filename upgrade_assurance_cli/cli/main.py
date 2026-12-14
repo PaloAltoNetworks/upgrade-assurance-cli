@@ -1,6 +1,5 @@
 import datetime
 import difflib
-import re
 import enum
 import json
 import os
@@ -18,7 +17,7 @@ from rich import print, table
 from rich.console import Console
 from rich.table import Table
 
-from upgrade_assurance_cli.cli import actions, limits, limits_build
+from upgrade_assurance_cli.cli import actions, filenames, limits, limits_build
 from upgrade_assurance_cli.cli import readiness as readiness_checks
 from upgrade_assurance_cli.cli.discovery import fill_details, known_hosts
 from upgrade_assurance_cli.cli import commands as commands_module
@@ -733,11 +732,10 @@ def tsf_files(paths: list[pathlib.Path]) -> list[pathlib.Path]:
         if path.is_dir():
             newest: dict[str, tuple[int, pathlib.Path]] = {}
             for file in sorted(path.glob("*.tgz")):
-                match = re.match(
-                    r"tech_support_(.+?)(?:_([^_]+))?_(\d{9,11})\.tgz$", file.name
-                )
-                key = match.group(1) if match else file.name
-                moment = int(match.group(3)) if match else int(file.stat().st_mtime)
+                parsed = filenames.parse(file.name)
+                parsed = parsed if parsed and parsed.type == "tech-support" else None
+                key = parsed.address if parsed else file.name
+                moment = parsed.epoch if parsed else int(file.stat().st_mtime)
                 if key not in newest or moment > newest[key][0]:
                     newest[key] = (moment, file)
             found.extend(f for _, f in newest.values())

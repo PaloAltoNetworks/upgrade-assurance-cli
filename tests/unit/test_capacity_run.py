@@ -1,3 +1,6 @@
+import datetime
+import pathlib
+
 import pytest
 
 from upgrade_assurance_cli.cli.capacity_collect import DeviceSnapshot
@@ -88,7 +91,9 @@ def test_run_capacity_names_the_new_file_like_any_export(tmp_path, monkeypatch):
     assert (
         export.export.output_file.parent == tmp_path / "backups" / "tech-support-files"
     )
-    assert export.export.output_file.name.startswith("tech_support_10.0.0.1_0123_")
+    assert export.export.output_file.name.startswith(
+        "tech-support_fw-a_10.0.0.1_-_0123_"
+    )
     assert export.export.tech_support_generation_timeout == 600 and seen["files"] == []
 
 
@@ -114,3 +119,46 @@ def test_files_with_the_same_name_in_different_folders_are_both_analyzed(
     assert [r.hostname for r in results] == ["one/ts.tgz", "two/ts.tgz"]
     assert all(r.success for r in results)
     assert {s.hostname for s in snapshots.values()} == {"one", "two"}
+
+
+def test_each_device_gets_a_report_of_its_own(tmp_path):
+    import json
+
+    from upgrade_assurance_cli.cli import capacity_run as run
+
+    snapshots = {
+        host: DeviceSnapshot(
+            "tsf",
+            host=host,
+            hostname=f"fw-{n}",
+            serial=f"00{n}",
+            model="PA-440",
+            taken_at=datetime.datetime(2026, 12, 1, 10, n),
+        )
+        for n, host in enumerate(("10.0.0.1", "10.0.0.2", "10.0.0.3"), 1)
+    }
+    results = [DeviceResult(host, True) for host in snapshots]
+    seen = []
+    run.finish(
+        results,
+        snapshots,
+        run.Options(
+            store_path=tmp_path / "store",
+            report_path=tmp_path / "reports",
+            on_report=seen.append,
+        ),
+    )
+
+    reports = sorted((tmp_path / "reports").glob("capacity-report_*.html"))
+    assert len(reports) == 3 and sorted(seen) == reports
+    for result, host in zip(results, snapshots):
+        name = result.details["report"]  # the run knows each device's report
+        assert host in name and name.endswith(".html")
+        page = (tmp_path / "reports" / name).read_text(encoding="utf-8")
+        assert snapshots[host].hostname in page
+        others = [h for h in snapshots if h != host]
+        assert not any(
+            snapshots[o].hostname in page for o in others
+        )  # only this device
+        stored = json.loads(pathlib.Path(result.output_file).read_text())
+        assert stored["report"] == name  # and its result points at it

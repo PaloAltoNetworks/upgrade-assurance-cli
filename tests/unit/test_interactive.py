@@ -485,14 +485,14 @@ def test_post_upgrade_check_compares_with_the_latest_earlier_snapshot(
 ):
     snapshots = tmp_path / "snapshots"
     snapshots.mkdir()
-    for ts in (1000, 2000):
+    for ts in (1000000000, 1100000000):
         (snapshots / f"snapshot_10.0.0.1_{ts}.json").write_text("{}")
-    (snapshots / "snapshot_10.0.0.2_900.json").write_text("{}")
+    (snapshots / "snapshot_10.0.0.2_900000000.json").write_text("{}")
 
     def fake_snapshot(devices, config, folder):
         results = []
         for d in devices:
-            new = folder / f"snapshot_{d.hostname}_5000.json"
+            new = folder / f"snapshot_{d.hostname}_1500000000.json"
             new.write_text("{}")
             results.append(
                 DeviceResult(d.hostname, True, output_file=str(new), name=d.name)
@@ -517,10 +517,10 @@ def test_post_upgrade_check_compares_with_the_latest_earlier_snapshot(
 
     assert compared == [
         (
-            "snapshot_10.0.0.1_2000.json",
-            "snapshot_10.0.0.1_5000.json",
-        ),  # the newest earlier one, not 1000
-        ("snapshot_10.0.0.2_900.json", "snapshot_10.0.0.2_5000.json"),
+            "snapshot_10.0.0.1_1100000000.json",
+            "snapshot_10.0.0.1_1500000000.json",
+        ),  # the newest earlier one, not the first
+        ("snapshot_10.0.0.2_900000000.json", "snapshot_10.0.0.2_1500000000.json"),
     ]
     text = console.export_text()
     assert "PASS" in text and "CHECK" in text

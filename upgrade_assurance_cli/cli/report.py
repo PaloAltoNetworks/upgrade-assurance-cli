@@ -8,14 +8,14 @@ from rich.bar import Bar
 from rich.progress import BarColumn
 from rich.table import Table
 
-from upgrade_assurance_cli.cli import readiness
+from upgrade_assurance_cli.cli import filenames, readiness
 from upgrade_assurance_cli.cli.capacity import CapacityComparisonResults
 from upgrade_assurance_cli.cli.utils import log
 
 
 class ReportTypeEnum(str, enum.Enum):
     readiness = "readiness"
-    snapshot = "snapshotr"
+    snapshot = "post-upgrade"
     capacity = "capacity"
 
 
@@ -332,21 +332,18 @@ class CheckReports:
 
 
 def details_from_filename(filename: str) -> tuple[str, str, str]:
-    """Gets the device name, the check type and the timestamp based on the filename."""
-    parts = filename.replace(".json", "").split("_")
-    if len(parts) not in (3, 4):  # <type>_<device>[_<serial>]_<timestamp>
+    """Gets the check type, the device (as written in file names, the ":" of IPv6 as "-") and the time of a report from its
+    file name. The time is in seconds since 1970, as text."""
+    parsed = filenames.parse(filename)
+    if parsed is None:
         raise ValueError(f"'{filename}' is not a report file name")
-    return (
-        parts[0],
-        parts[1],
-        parts[-1],
-    )  # the device as written in file names (":" of IPv6 as "-")
+    return parsed.type, parsed.address, str(parsed.epoch)
 
 
 def serial_from_filename(filename: str) -> str | None:
     """The serial number in a report's file name, for the names that carry one."""
-    parts = filename.replace(".json", "").split("_")
-    return parts[2] if len(parts) == 4 else None
+    parsed = filenames.parse(filename)
+    return parsed.serial if parsed else None
 
 
 def read_snapshot_report(path: pathlib.Path):

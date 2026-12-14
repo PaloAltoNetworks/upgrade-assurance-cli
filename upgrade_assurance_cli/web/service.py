@@ -5,11 +5,13 @@ value is validated, and no password is ever returned: logins are described as "s
 """
 
 import datetime
+import io
 import json
 import os
 import pathlib
 import re
 import time
+import zipfile
 from typing import Any
 
 from upgrade_assurance_cli import __version__
@@ -48,7 +50,7 @@ from upgrade_assurance_cli.cli.facts import (
     load_facts,
     save_facts,
 )
-from upgrade_assurance_cli.cli import capacity_analyze
+from upgrade_assurance_cli.cli import capacity_analyze, capacity_pdf
 from upgrade_assurance_cli.cli import limits as limits_module
 from upgrade_assurance_cli.cli import snapshots
 from upgrade_assurance_cli.cli import readiness, readiness_report
@@ -56,6 +58,7 @@ from upgrade_assurance_cli.cli import inventory_import
 from upgrade_assurance_cli.cli import commands as commands_module
 from upgrade_assurance_cli.cli.inventory_edit import edit_inventory
 from upgrade_assurance_cli.cli.inventory_report import inventory_problems
+from upgrade_assurance_cli.cli import filenames
 from upgrade_assurance_cli.cli.report import details_from_filename
 from upgrade_assurance_cli.cli.report import generate_reports_from_store
 from upgrade_assurance_cli.cli.results import friendly_error
@@ -841,7 +844,7 @@ class Service:
                 self.snapshot_path,
             )
         elif action == "capacity":
-            a.run_capacity(
+            results = a.run_capacity(
                 devices,
                 self.store_path,
                 files=capacity["files"],
@@ -858,6 +861,12 @@ class Service:
                 on_report=lambda report: job.extra.update(report=report.name),
                 backup_path=self.backup_path,
                 tech_support_timeout=timeout_minutes * 60,
+            )
+            # a report for each device: the page lists them, one link each (a window runs this step in more than one go)
+            job.extra.setdefault("reports", []).extend(
+                {"host": r.hostname, "name": r.name, "report": r.details["report"]}
+                for r in results or []
+                if r.details and r.details.get("report")
             )
         elif action == "commands":
             a.run_commands(
@@ -1492,18 +1501,17 @@ class Service:
         ]
         items = sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)[:500]
         for item in items:
-            match = re.match(
-                r"tech_support_(.+?)(?:_([^_]+))?_(\d{9,11})\.tgz$", item.name
-            )
-            host = match.group(1) if match else None
+            parsed = filenames.parse(item.name)
+            parsed = parsed if parsed and parsed.type == "tech-support" else None
+            host = parsed.address if parsed else None
             taken = datetime.datetime.fromtimestamp(
-                int(match.group(3)) if match else item.stat().st_mtime
+                parsed.epoch if parsed else item.stat().st_mtime
             )
             files.append(
                 {
                     "name": item.relative_to(self.backup_path).as_posix(),
                     "host": host,
-                    "serial": match.group(2) if match else None,
+                    "serial": parsed.serial if parsed else None,
                     "size": item.stat().st_size,
                     "taken": taken.isoformat(timespec="minutes"),
                     "latest": (host or item.name) not in seen,
@@ -1570,7 +1578,7 @@ class Service:
     def report_file(self, name: str) -> pathlib.Path:
         """A report that this tool wrote, by name. Only names of reports in the reports folder are accepted."""
         if not re.fullmatch(
-            r"(capacity-report|command-output)_[0-9_-]+\.html", name or ""
+            r"(capacity-report|command-output)_[0-9A-Za-z._-]+\.html", name or ""
         ):
             raise ApiError("Not found", 404)
         path = self.report_path / name
@@ -1958,15 +1966,19 @@ class Service:
             facts, {h: d["serial"] for h, d in devices.items() if d["serial"]}
         )
         rows = []
+        windows = hub.load_windows(self.windows_path)
         for device in devices.values():
-            row = self._device_row(device, everything, facts, pairs, names, max_age)
+            governing = hub.governing_window(windows, device["host"])
+            row = self._device_row(
+                device, everything, facts, pairs, names, max_age, windows.get(governing)
+            )  # the same window as the device page follows
+            row["path_window"] = governing
             for key in ("files", "_readiness_checks", "_post"):
                 row.pop(
                     key
                 )  # the fleet view is the summary; a device page has the rest
             rows.append(row)
         rows.sort(key=lambda r: (r["kind"] != "panorama", r["name"] or "", r["host"]))
-        windows = hub.load_windows(self.windows_path)
         groups = sorted({g for r in rows for g in r["groups"]})
         return {
             "max_age_hours": max_age,
@@ -2217,9 +2229,7 @@ class Service:
             for n, w in sorted(windows.items())
             if host in (w.get("devices") or []) and hub.window_status(w) != "active"
         ]
-        chosen = (
-            window if window in member_of else (member_of[0] if member_of else None)
-        )
+        chosen = hub.governing_window(windows, host, window)
         row = self._device_row(
             device,
             everything,
@@ -2330,18 +2340,111 @@ class Service:
             )
             if x
         )
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
-        base = re.sub(r"[^A-Za-z0-9._-]+", "-", window or device).strip("-")
         if fmt == "csv":
             return (
-                f"readiness-{base}-{stamp}.csv",
+                self._export_name(
+                    "readiness-report", "readiness", window, device, ".csv"
+                ),
                 "text/csv; charset=utf-8",
                 readiness_report.to_csv(entries),
             )
         return (
-            f"readiness-{base}-{stamp}.pdf",
+            self._export_name("readiness-report", "readiness", window, device, ".pdf"),
             "application/pdf",
             readiness_report.to_pdf(entries, "Readiness report", subtitle),
+        )
+
+    def _export_name(
+        self, type: str, kind: str, window: str | None, device: str | None, ext: str
+    ) -> str:
+        """The standard name (see `filenames`) of a file made for download: of one device when it is for one, otherwise of
+        the window or the set of devices."""
+        if window or not device:
+            return filenames.build_group(type, window or "devices", extension=ext)
+        address = device.replace(":", "-")
+        for found in self.library.scan(kind):
+            parsed = filenames.parse(found["name"])
+            if parsed and parsed.address == address:
+                return filenames.build(
+                    type,
+                    device,
+                    name=parsed.name,
+                    model=parsed.model,
+                    serial=parsed.serial or found.get("serial"),
+                    extension=ext,
+                )
+        return filenames.build(type, device, extension=ext)
+
+    def capacity_export(
+        self, window: str | None, device: str | None, fmt: str
+    ) -> tuple[str, str, bytes]:
+        """The latest capacity results of a window's devices, or of one device. As HTML it is the report of each device
+        (one file, or a zip with one file for each device); as a PDF it is one document with every device.
+        """
+        if fmt not in ("html", "pdf"):
+            raise ApiError("The export can be html or pdf")
+        if not window and not device:
+            raise ApiError("Say which window or device the export is for")
+        win = self._window(window) if window else None
+        hosts = [_host(device)] if device else list((win or {}).get("devices") or [])
+        restarts = self._restarts()
+        known = self._known_devices()
+        everything = self.library.everything()
+        entries = []  # what each device's newest result holds
+        for host in hosts:
+            files = hub.device_files(
+                everything, host, (known.get(host) or {}).get("serial")
+            )
+            since = hub.since_for(win, host, restarts, 0) if win else 0
+            newest = next(
+                (f for f in files["capacity"] if f["timestamp"] >= since), None
+            )
+            data = (
+                hub._read_json(self.library.path_of("capacity", newest["name"]))
+                if newest
+                else None
+            )
+            if isinstance(data, dict):
+                entries.append(data)
+        if not entries:
+            raise ApiError(
+                "There are no capacity results yet"
+                + (" since this window's path started" if win else ""),
+                404,
+            )
+        if fmt == "pdf":
+            return (
+                self._export_name(
+                    "capacity-report", "capacity", window, device, ".pdf"
+                ),
+                "application/pdf",
+                capacity_pdf.to_pdf(
+                    entries,
+                    "Capacity analysis report",
+                    f"Window: {window}" if window else "",
+                ),
+            )
+        reports = []
+        for data in entries:
+            name = data.get("report")
+            if isinstance(name, str) and hub.NAME.match(name):
+                path = self.report_path / name
+                if path.is_file():
+                    reports.append(path)
+        if not reports:
+            raise ApiError(
+                "The reports of these results are no longer in the reports folder", 404
+            )
+        if len(reports) == 1:
+            return reports[0].name, "text/html; charset=utf-8", reports[0].read_bytes()
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in reports:
+                archive.write(path, path.name)
+        return (
+            self._export_name("capacity-report", "capacity", window, device, ".zip"),
+            "application/zip",
+            buffer.getvalue(),
         )
 
     def _post_upgrade_file(self, host: str, when: str = ""):
@@ -2449,10 +2552,8 @@ class Service:
                         row.get("change") if row.get("change") is not None else "",
                     ]
                 )
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
-        base = re.sub(r"[^A-Za-z0-9._-]+", "-", host).strip("-")
         return (
-            f"post-upgrade-{base}-{stamp}.csv",
+            self._export_name("post-upgrade", "post_upgrade", None, host, ".csv"),
             "text/csv; charset=utf-8",
             ("\ufeff" + out.getvalue()).encode("utf-8"),
         )

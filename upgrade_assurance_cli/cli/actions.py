@@ -27,6 +27,7 @@ from upgrade_assurance_cli.cli.inventory import ResolvedDevice
 from upgrade_assurance_cli.cli import (
     capacity_run,
     commands_run,
+    filenames,
     panorama_snapshot,
     snapshots,
 )
@@ -34,7 +35,6 @@ from upgrade_assurance_cli.cli import limits as limits_module
 from upgrade_assurance_cli.cli.report import (
     details_from_filename,
     read_snapshot_report,
-    serial_from_filename,
 )
 from upgrade_assurance_cli.cli.results import DeviceResult
 from upgrade_assurance_cli.cli.runner import (
@@ -50,15 +50,17 @@ def _timestamp() -> int:
 
 
 def _file_name(
-    prefix: str,
-    hostname: str,
-    timestamp: int,
-    suffix: str = ".json",
-    serial: str | None = None,
-):
-    """<type>_<device>_<serial>_<timestamp>: the serial is left out when it isn't known yet."""
-    parts = [prefix, hostname, *([serial] if serial else []), str(timestamp)]
-    return "_".join(parts).replace(":", "-") + suffix
+    kind: str, device: ResolvedDevice, timestamp: int, suffix: str = ".json"
+) -> str:
+    """The standard name (see `filenames`): what is not known yet is filled in once the device has been reached."""
+    return filenames.build(
+        kind,
+        device.hostname,
+        name=device.name,
+        serial=device.serial,
+        when=timestamp,
+        extension=suffix,
+    )
 
 
 def _check_args(devices, check_config, directory, prefix) -> list[CheckExecutionArgs]:
@@ -69,9 +71,7 @@ def _check_args(devices, check_config, directory, prefix) -> list[CheckExecution
             password=d.password,
             hostname=d.hostname,
             check_configuration=check_config,
-            output_file=directory.joinpath(
-                _file_name(prefix, d.hostname, timestamp, serial=d.serial)
-            ),
+            output_file=directory.joinpath(_file_name(prefix, d, timestamp)),
             name=d.name,
             serial=d.serial,
         )
@@ -154,7 +154,7 @@ def run_capacity(
                 password=d.password,
                 hostname=d.hostname,
                 output_file=export_dir.joinpath(
-                    _file_name("tech_support", d.hostname, timestamp, "", d.serial)
+                    _file_name("tech-support", d, timestamp, "")
                 ),
                 export_type=BackupTypeEnum.tech_support_file,
                 tech_support_generation_timeout=tech_support_timeout,
@@ -189,13 +189,7 @@ def run_backup(
             password=d.password,
             hostname=d.hostname,
             output_file=export_dir.joinpath(
-                _file_name(
-                    export_type.value.replace("-", "_"),
-                    d.hostname,
-                    timestamp,
-                    "",
-                    d.serial,
-                )
+                _file_name(export_type.value, d, timestamp, "")
             ),
             export_type=export_type,
             tech_support_generation_timeout=tech_support_generation_timeout,
@@ -281,9 +275,8 @@ def compare_snapshot_files(
             f"{left_device} is not the same as {right_device} - are you comparing the right reports?"
         )
 
-    serial = serial_from_filename(str(pathlib.Path(right).name))
     output_file = result_store_path.joinpath(
-        _file_name("snapshotr", right_device, right_timestamp, serial=serial)
+        filenames.retype(pathlib.Path(right).name, "post-upgrade", ".json")
     )
     try:
         result = comparison.compare_snapshots(report_config)
@@ -301,30 +294,29 @@ def snapshot_files_for_device(
     snapshot_store_path: pathlib.Path, hostname: str
 ) -> list[pathlib.Path]:
     """All saved snapshots of a device, oldest first."""
-    prefix = f"snapshot_{hostname.replace(':', '-')}_"
+    address = hostname.replace(":", "-")
     found = []
-    for path in pathlib.Path(snapshot_store_path).glob(f"{prefix}*.json"):
-        timestamp = _snapshot_timestamp(path, prefix)
-        if timestamp is not None:
-            found.append((timestamp, path))
+    for path in pathlib.Path(snapshot_store_path).glob("snapshot_*.json"):
+        parsed = filenames.parse(path.name)
+        if parsed and parsed.type == "snapshot" and parsed.address == address:
+            found.append((parsed.epoch, path))
     return [path for _, path in sorted(found)]
 
 
-def _snapshot_timestamp(path: pathlib.Path, prefix: str) -> int | None:
-    """The timestamp of a snapshot file: the last part of its name, with or without a serial number before it."""
-    last = path.stem[len(prefix) :].rpartition("_")[2]
-    return int(last) if last.isdigit() else None
+def _snapshot_timestamp(path: pathlib.Path) -> int | None:
+    """When a snapshot was taken, from its file name."""
+    parsed = filenames.parse(path.name)
+    return parsed.epoch if parsed else None
 
 
 def latest_snapshot_before(
     snapshot_store_path: pathlib.Path, hostname: str, newer_than_timestamp: int
 ) -> pathlib.Path | None:
     """The most recent snapshot of a device taken before the given time: the 'pre-upgrade' baseline."""
-    prefix = f"snapshot_{hostname.replace(':', '-')}_"
     older = [
         p
         for p in snapshot_files_for_device(snapshot_store_path, hostname)
-        if _snapshot_timestamp(p, prefix) < newer_than_timestamp
+        if _snapshot_timestamp(p) < newer_than_timestamp
     ]
     return older[-1] if older else None
 
@@ -379,7 +371,7 @@ def compare_with_baselines(
             comparison_config,
             result_store_path,
         )
-        taken = datetime.datetime.fromtimestamp(int(baseline.stem.rsplit("_", 1)[1]))
+        taken = datetime.datetime.fromtimestamp(_snapshot_timestamp(baseline) or 0)
         comparison = Comparison(result.hostname, result.name, baseline, taken, output)
         if output is not None:
             reports = read_snapshot_report(output)

@@ -6,7 +6,7 @@ from xml.etree.ElementTree import tostring
 
 from pydantic import BaseModel, Field
 
-from upgrade_assurance_cli.cli import panorama_snapshot, readiness
+from upgrade_assurance_cli.cli import filenames, panorama_snapshot, readiness
 from upgrade_assurance_cli.cli import snapshots as snapshots_module
 from upgrade_assurance_cli.cli.capacity_collect import is_panorama_device
 from upgrade_assurance_cli.cli.progress import reporter_for, run_with_progress
@@ -65,24 +65,6 @@ def get_firewall_proxy_from_args(
         api_password=password,
         timeout=API_TIMEOUT,
     )
-
-
-def read_serial(firewall) -> str | None:
-    """The device's serial number, or None if it can't be read. Never raises."""
-    try:
-        info = firewall.op_parser("show system info").get("system") or {}
-        return str(info["serial"]) if info.get("serial") else None
-    except Exception:
-        return None
-
-
-def add_serial_to_path(path, serial: str | None) -> pathlib.Path:
-    """Puts the serial number in a file name just before the timestamp: name_<device>_<serial>_<timestamp>.<ext>."""
-    path = pathlib.Path(path)
-    head, sep, tail = path.name.rpartition("_")
-    if not serial or not sep or f"_{serial}_" in path.name:
-        return path
-    return path.with_name(f"{head}_{serial}_{tail}")
 
 
 class CheckExecutionArgs:
@@ -144,12 +126,10 @@ def setup_for_checks(exec_arguments: CheckExecutionArgs):
         exec_arguments.password,
         exec_arguments.hostname,
     )
-    if (
-        not exec_arguments.serial
-    ):  # not in the inventory: ask the device, so the file name carries it
-        exec_arguments.output_file = add_serial_to_path(
-            exec_arguments.output_file, read_serial(device)
-        )
+    # what the inventory did not say (hostname, model, serial) is asked of the device, so the file name carries it
+    exec_arguments.output_file = filenames.fill_from_device(
+        exec_arguments.output_file, device
+    )
     return CheckFirewall(device), file_log
 
 
