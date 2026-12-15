@@ -998,7 +998,10 @@ def test_other_files_are_never_served(running):
         assert status in (404, 400), path
 
 
-DOCUMENTATION_LINKS = ("https://pan.dev/",)
+DOCUMENTATION_LINKS = (
+    "https://pan.dev/",
+    "https://github.com/PaloAltoNetworks/upgrade-assurance-cli/",  # the releases and the documentation of this tool
+)
 
 
 def test_the_page_has_no_inline_script_and_loads_nothing_from_elsewhere():
@@ -2941,3 +2944,26 @@ def test_a_capacity_export_says_when_there_is_nothing_to_export(service, tmp_pat
     with pytest.raises(ApiError):  # a result whose page was removed still has its PDF
         service.capacity_export(None, "10.0.0.2", "html")
     assert service.capacity_export(None, "10.0.0.2", "pdf")[2].startswith(b"%PDF")
+
+
+def test_the_state_tells_whether_a_newer_release_exists_and_asks_only_when_allowed(
+    service, tmp_path
+):
+    assert (
+        service.state()["update"]["enabled"] is False
+    )  # tests and the demo never go online
+    asking = Service(
+        inventory_path=None,
+        backup_path=tmp_path,
+        store_path=tmp_path,
+        snapshot_path=tmp_path,
+        check_updates=True,
+    )
+    asking.updates._fetch = lambda: "99.0.0"
+    asking.state()
+    for _ in range(100):
+        update = asking.state()["update"]
+        if update["checked"]:
+            break
+        time.sleep(0.02)
+    assert update["available"] is True and update["latest"] == "99.0.0"

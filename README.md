@@ -12,6 +12,10 @@ and keeps everything it collects along the way. It is built on
 [PAN-OS Upgrade Assurance](https://github.com/PaloAltoNetworks/pan-os-upgrade-assurance), the library of checks maintained
 by Palo Alto Networks Professional Services, and it applies just as well to any other change on PAN-OS.
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/PaloAltoNetworks/upgrade-assurance-cli/master/docs/images/upgrade-workflow.svg" alt="The upgrade workflow in eight steps: back up with a tech support file, a device state and an XML configuration; check with a capacity analysis and readiness checks; record a snapshot; upgrade the device; prove it with a post-upgrade comparison" width="100%"/>
+</p>
+
 * **Readiness checks** of device state, resources, licenses, certificates, cloud connections and backups, each with a
   priority and advice on what to do.
 * **Backups** of configurations, device states and tech support files.
@@ -23,7 +27,8 @@ by Palo Alto Networks Professional Services, and it applies just as well to any 
 * **Maintenance windows** and a page per device that track each device through the upgrade.
 
 Everything runs on your own computer, in a web interface, an interactive terminal menu or on the command line, and
-talks to your devices only through their XML API.
+talks to your devices only through their XML API. The web interface also tells you when a newer
+release exists (see [Security and data](docs/security-and-data.md) to turn this off).
 
 ## Installation
 
@@ -39,6 +44,26 @@ To install the latest changes from this repository before they are released:
 ```shell
 pipx install git+https://github.com/PaloAltoNetworks/upgrade-assurance-cli.git
 ```
+
+If the `assurance-cli` command is not found after the first installation, your terminal does not know pipx's folder yet.
+Run this once, then close the terminal and open a new one:
+
+```shell
+pipx ensurepath
+```
+
+On Windows, if `pipx` itself is not found, run `py -m pipx ensurepath` instead. On every system the change only applies
+to terminals opened afterwards.
+
+## Upgrading
+
+To move to the latest release:
+
+```shell
+pipx upgrade upgrade-assurance-cli
+```
+
+Check the version afterwards with `assurance-cli version`. Your inventory and the files the tool saved are not touched.
 
 ## Quick start
 

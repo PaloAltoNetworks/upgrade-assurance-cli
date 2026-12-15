@@ -754,3 +754,52 @@ button.pd:hover, button.pd:focus-visible { transform: scale(1.12); outline: none
   background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
 .menu-list a { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
 .menu-list a:hover, .menu-list a:focus-visible { background: var(--panel-hover); outline: none; }
+
+/* ---------- readme: the workflow strip ---------- */
+
+.wf-card { padding: 26px 22px 20px; }
+.wf { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: 10px; row-gap: 0; }
+.ph-backup { --ph: #3b6cf0; } .ph-check { --ph: #8b5cf6; } .ph-record { --ph: #0ea5c9; } .ph-upgrade { --ph: #64748b; } .ph-prove { --ph: #10b981; }
+.wf-band { margin: 0 0 20px; padding: 5px 0; text-align: center; border-radius: 999px; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--ph); background: color-mix(in srgb, var(--ph) 14%, transparent); }
+.wf-step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 0 4px 12px;
+  color: inherit; border-radius: 14px; transition: transform 0.15s, background 0.15s; }
+.wf-step:hover { text-decoration: none; background: var(--panel-hover); transform: translateY(-3px); }
+.wf-step::before { content: ""; position: absolute; top: 31px; left: -6px; right: -6px; height: 3px; background: var(--border-strong); z-index: 0; }
+.wf-step:nth-of-type(1)::before { left: 50%; } .wf-step:last-of-type::before { right: 50%; }
+.wf-dot { position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ph);
+  box-shadow: 0 0 0 5px var(--panel); }
+.wf-dot svg { width: 26px; height: 26px; }
+.wf-step.outside .wf-dot { background: var(--panel); color: var(--ph); border: 3px dashed var(--ph); }
+.wf-num { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem;
+  font-weight: 750; color: var(--bg); background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.wf-phase-tag { display: none; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ph); }
+.wf-step h3 { margin-top: 8px; font-size: 0.98rem; line-height: 1.25; }
+.wf-step p { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+.wf-out { margin-top: auto; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 650; color: var(--ph);
+  background: color-mix(in srgb, var(--ph) 14%, transparent); }
+.wf-step.outside .wf-out { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); }
+.wf-note { display: flex; align-items: center; gap: 10px; margin: 20px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 0.9rem; }
+.wf-note svg { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.wf-note strong { color: var(--text); }
+@media (max-width: 1180px) {
+  .wf { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; }
+  .wf-band, .wf-step::before { display: none; }
+  .wf-phase-tag { display: block; }
+}
+@media (max-width: 640px) { .wf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.readme-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.readme-list li { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
+.readme-list li > svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--accent); }
+.readme-list strong { color: var(--text); }
+.readme-list code { font-family: var(--mono); font-size: 0.85em; padding: 1px 6px; border-radius: 6px; background: var(--input); border: 1px solid var(--border); }
+.readme-foot { margin: 22px 0 6px; color: var(--muted); font-size: 0.9rem; }
+
+/* ---------- the version in the menu, and whether it is the latest ---------- */
+
+.ver-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; vertical-align: 1px; }
+.ver-badge svg { width: 11px; height: 11px; }
+.ver-badge.ok { color: var(--ok); background: var(--ok-bg); }
+.ver-badge.new { color: #fff; background: var(--accent); }
+.ver-badge.new:hover { text-decoration: none; filter: brightness(1.1); }
