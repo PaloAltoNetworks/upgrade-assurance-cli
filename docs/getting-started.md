@@ -25,11 +25,29 @@ To install a specific branch of the source repository instead:
 pipx install git+https://github.com/PaloAltoNetworks/upgrade-assurance-cli.git@<branch_name>
 ```
 
+If the `assurance-cli` command is not found after the first installation, your terminal does not know pipx's folder yet.
+Run this once, then close the terminal and open a new one:
+
+```shell
+pipx ensurepath
+```
+
+On Windows, if `pipx` itself is not found, run `py -m pipx ensurepath` instead. On every system the change only applies
+to terminals opened afterwards.
+
 Check the installation:
 
 ```shell
 assurance-cli version
 ```
+
+To move to the latest release later:
+
+```shell
+pipx upgrade upgrade-assurance-cli
+```
+
+Your inventory and the files the tool saved are not touched.
 
 ## Open the web interface
 
