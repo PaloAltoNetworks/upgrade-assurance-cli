@@ -23,7 +23,8 @@ by Palo Alto Networks Professional Services, and it applies just as well to any 
 * **Maintenance windows** and a page per device that track each device through the upgrade.
 
 Everything runs on your own computer, in a web interface, an interactive terminal menu or on the command line, and
-talks to your devices only through their XML API.
+talks to your devices only through their XML API. The web interface also tells you when a newer
+release exists (see [Security and data](docs/security-and-data.md) to turn this off).
 
 ## Installation
 

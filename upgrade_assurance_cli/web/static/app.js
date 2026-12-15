@@ -84,6 +84,8 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h7"/>',
+  "arrow-up": '<path d="M12 19V5M5 12l7-7 7 7"/>',
   server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
 };
 function icon(name) {
@@ -192,6 +194,7 @@ const NAV = [
   { group: "Verify upgrades", items: [["#/run/capacity", "Capacity", "activity"], ["#/run/readiness", "Readiness checks", "list-check"],
     ["#/run/snapshot", "Snapshot baseline", "camera"], ["#/run/post_upgrade", "Post-upgrade check", "compare"]] },
   { group: "Review", items: [["#/results", "Results", "bar-chart"], ["#/files", "Files", "folder"]] },
+  { group: "Help", items: [["#/readme", "Readme", "book"]] },
 ];
 
 function applyTheme(theme) {
@@ -213,7 +216,7 @@ function buildShell() {
     h("div", { class: "brand" }, h("div", { class: "brand-mark" }, icon("shield")),
       h("div", null, h("div", { class: "brand-name" }, "Upgrade Assurance"), h("div", { class: "brand-sub" }, "PAN-OS toolkit"))),
     nav,
-    h("div", { class: "sidebar-foot" }, "Version " + S.state.version, h("br"), "Runs on this computer only", h("div", { class: "built-by" }, "Built by Customer Success Engineering")));
+    h("div", { class: "sidebar-foot" }, h("span", { id: "verline" }), h("br"), "Runs on this computer only", h("div", { class: "built-by" }, "Built by Customer Success Engineering")));
 
   const topbar = h("header", { class: "topbar" },
     h("button", { class: "btn icon-btn ghost menu-toggle", "aria-label": "Menu", onclick: () => $("#sidebar").classList.toggle("open") }, icon("menu")),
@@ -227,6 +230,15 @@ function buildShell() {
     h("div", { class: "app" }, sidebar, h("div", { class: "main" }, topbar, h("main", { id: "page", class: "page" }))));
   renderTopbarBits();
 }
+/* Next to the version in the menu: that it is the latest, or that a newer one exists (a link to how to update it). */
+function updateBadge() {
+  const u = (S.state && S.state.update) || {};
+  if (u.available) {
+    return h("a", { class: "ver-badge new", href: "#/readme", title: "Version " + u.latest + " is available. Click to see how to update." },
+      icon("arrow-up"), u.latest + " available");
+  }
+  return u.checked ? h("span", { class: "ver-badge ok", title: "You are running the latest version" }, icon("check"), "Latest") : null;
+}
 function toggleTheme() {
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
   renderTopbarBits();
@@ -234,6 +246,12 @@ function toggleTheme() {
 function renderTopbarBits() {
   const chip = $("#invchip"), slot = $("#jobslot"), themeBtn = $("#themebtn");
   if (!chip || !S.state) return;
+  const ver = $("#verline");
+  if (ver) setChildren(ver, "Version " + S.state.version, updateBadge());
+  const u = S.state.update;  // the answer from PyPI comes a moment after the page opens: ask again a few times
+  if (u && u.enabled && !u.checked && !S.updateTimer && (S.updateTries = (S.updateTries || 0) + 1) <= 6) {
+    S.updateTimer = setTimeout(() => { S.updateTimer = null; loadState().catch(() => {}); }, 4000);
+  }
   const inv = S.state.inventory;
   setChildren(chip, icon("layers"), inv.path ? baseName(inv.path) : "No inventory yet");
   chip.title = inv.path || "No inventory file chosen";
@@ -242,6 +260,85 @@ function renderTopbarBits() {
     slot.append(h("a", { class: "pill-job", href: "#/job/" + S.state.job.id }, h("span", { class: "pulse-dot" }), "Running: " + S.state.job.title));
   }
   setChildren(themeBtn, icon(document.documentElement.getAttribute("data-theme") === "dark" ? "sun" : "moon"));
+}
+
+/* ====================================================================================================
+ * Readme: how the upgrade workflow goes, where to start, and how to keep the tool up to date
+ * ==================================================================================================== */
+
+const WORKFLOW_PHASES = { backup: "Back up", check: "Check", record: "Record", upgrade: "Upgrade", prove: "Prove" };
+const WORKFLOW = [
+  { n: 1, title: "Tech support file", text: "A full diagnostic file of the device", out: ".tgz file", icon: "archive", phase: "backup", href: "#/run/tsf" },
+  { n: 2, title: "Device state", text: "The backup you would restore from", out: ".tgz file", icon: "database", phase: "backup", href: "#/run/device_state" },
+  { n: 3, title: "XML configuration", text: "The running configuration, as XML", out: ".xml file", icon: "file-text", phase: "backup", href: "#/run/configuration" },
+  { n: 4, title: "Capacity analysis", text: "What the device uses, against what its model supports", out: "PDF or HTML", icon: "activity", phase: "check", href: "#/run/capacity" },
+  { n: 5, title: "Readiness checks", text: "Finds anything in the way of the upgrade, with advice", out: "CSV or PDF", icon: "list-check", phase: "check", href: "#/run/readiness" },
+  { n: 6, title: "Snapshot", text: "Routes, ARP, sessions and licenses, as they are before", out: ".json file", icon: "camera", phase: "record", href: "#/run/snapshot" },
+  { n: 7, title: "Upgrade", text: "You upgrade the device, then confirm it here", out: "outside the tool", icon: "arrow-up", phase: "upgrade", href: "#/windows", outside: true },
+  { n: 8, title: "Post-upgrade comparison", text: "Snapshot again and compare with the one from before", out: "pass or check", icon: "compare", phase: "prove", href: "#/run/post_upgrade" },
+];
+
+function workflowStrip() {
+  const bands = [];
+  for (const step of WORKFLOW) {
+    const last = bands[bands.length - 1];
+    if (last && last.phase === step.phase) last.span += 1; else bands.push({ phase: step.phase, span: 1 });
+  }
+  return h("div", { class: "wf", role: "list" },
+    ...bands.map((b) => h("div", { class: "wf-band ph-" + b.phase, style: { gridColumn: "span " + b.span } }, WORKFLOW_PHASES[b.phase])),
+    ...WORKFLOW.map((step) => h("a", { class: "wf-step ph-" + step.phase + (step.outside ? " outside" : ""), href: step.href, role: "listitem",
+      title: "Open: " + step.title },
+      h("div", { class: "wf-dot" }, icon(step.icon), h("span", { class: "wf-num" }, String(step.n))),
+      h("div", { class: "wf-phase-tag" }, WORKFLOW_PHASES[step.phase]),
+      h("h3", null, step.title), h("p", null, step.text), h("span", { class: "wf-out" }, step.out))));
+}
+
+function updateStatus() {
+  const u = S.state.update || {}, v = S.state.version;
+  if (u.available) {
+    return alertBox("info", h("strong", null, "Version " + u.latest + " is available. "), "You are running " + v + ". ",
+      h("a", { href: "https://github.com/PaloAltoNetworks/upgrade-assurance-cli/releases", target: "_blank", rel: "noopener" }, "See what is new"), ".");
+  }
+  if (u.checked) return h("p", null, badge("ok", "You are running the latest version", "check"), " " + v);
+  return h("p", { class: "muted" }, "You are running version " + v + ". " + (u.enabled
+    ? "The latest release could not be checked from here (no internet access?)."
+    : "This tool is not checking for new releases."));
+}
+
+async function ReadmePage(root) {
+  await loadState();
+  const docs = "https://github.com/PaloAltoNetworks/upgrade-assurance-cli/tree/master/docs";
+  root.append(h("section", { class: "hero" },
+    h("div", { class: "eyebrow" }, "Readme"),
+    h("h1", null, "From the first backup to a proven upgrade"),
+    h("p", null, "Every firewall and Panorama goes through the same eight steps. The tool does the work and keeps the proof. Click a step to open it.")));
+
+  root.append(h("div", { class: "card wf-card" }, workflowStrip(),
+    h("p", { class: "wf-note" }, icon("calendar"),
+      h("span", null, h("strong", null, "A maintenance window"), " follows every device through all eight steps: what is done, what is next, and what blocks the upgrade. ",
+        h("a", { href: "#/windows" }, "Open maintenance windows")))));
+
+  root.append(h("div", { class: "section-title" }, "Start here"), h("div", { class: "grid tiles" }, [
+    { href: "#/inventory", title: "1. Add your devices", icon: "layers", tone: "blue", text: "Add a Panorama and discover its firewalls, or list the devices by hand, with their logins." },
+    { href: "#/windows", title: "2. Plan the upgrade", icon: "calendar", tone: "violet", text: "Create a maintenance window for the devices you are upgrading together, and run each step from there." },
+    { href: "#/results", title: "3. Read the results", icon: "bar-chart", tone: "green", text: "Readiness, capacity and post-upgrade results, with every check explained and ready to export." },
+  ].map(featureTile)));
+
+  root.append(h("div", { class: "section-title" }, "Good to know"), h("div", { class: "card" }, h("ul", { class: "readme-list" },
+    h("li", null, icon("shield"), h("span", null, h("strong", null, "Everything runs on this computer. "), "Your devices are contacted only through their XML API. The only other request is the check for a newer release, which sends nothing about you or your devices.")),
+    h("li", null, icon("list-check"), h("span", null, h("strong", null, "Only the checks that matter stop an upgrade. "), "A failed P1 check blocks it. P2 and P3 findings show as warnings with advice, and never hold the workflow back.")),
+    h("li", null, icon("arrow"), h("span", null, h("strong", null, "Steps can be skipped. "), "A skipped step counts as done, and the skip can be undone. Step 7 is confirmed by hand, or seen as done when the device runs the target version.")),
+    h("li", null, icon("folder"), h("span", null, h("strong", null, "Every saved file is named the same way: "), h("code", null, "type_hostname_address_model_serial_time"), ", with the time in UTC. Find them all on the ", h("a", { href: "#/files" }, "Files page"), ".")))));
+
+  root.append(h("div", { class: "section-title" }, "Keep the tool up to date"), h("div", { class: "card stack" },
+    updateStatus(),
+    h("p", { class: "muted" }, "To move to the latest release, run this in a terminal, then start the tool again:"),
+    codeBox("pipx upgrade upgrade-assurance-cli"),
+    h("p", { class: "muted" }, "Your inventory and the files the tool saved are not touched. If the assurance-cli command is not found after the first installation, run this once and open a new terminal (on Windows, use py -m pipx ensurepath if pipx itself is not found):"),
+    codeBox("pipx ensurepath")));
+
+  root.append(h("p", { class: "readme-foot" }, "Every step, check and option is described in the ",
+    h("a", { href: docs, target: "_blank", rel: "noopener" }, "full documentation"), "."));
 }
 
 const ROUTES = [
@@ -256,6 +353,7 @@ const ROUTES = [
   [/^#\/device\/([^?]+)$/, DevicePage],
   [/^#\/results$/, ResultsPage],
   [/^#\/files$/, FilesPage],
+  [/^#\/readme$/, ReadmePage],
 ];
 let cleanup = null;
 /* `keep` is for refreshing the page where it stands (new results arrived, something was edited): the scroll position,

@@ -2,7 +2,8 @@
 
 Upgrade Assurance prepares PAN-OS firewalls and Panorama for an upgrade, proves they came back healthy afterward, and
 keeps everything it collects along the way: backups, tech support files, check results, snapshots and reports. It runs
-on your own computer, in a browser or on the command line, and talks to your devices only through their XML API.
+on your own computer, in a browser or on the command line, and talks to your devices only through their XML API. The web interface also tells you when a newer release exists (see
+[Security and data](security-and-data.md) to turn this off).
 
 ## Start here
 

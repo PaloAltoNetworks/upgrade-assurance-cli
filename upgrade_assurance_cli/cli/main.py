@@ -529,6 +529,14 @@ def web(
             help="Try the interface on made-up firewalls and a temporary inventory. Nothing real is touched."
         ),
     ] = False,
+    no_update_check: Annotated[
+        bool,
+        Option(
+            "--no-update-check",
+            envvar="UA_NO_UPDATE_CHECK",
+            help="Do not ask PyPI whether a newer release exists. By default the page shows it next to the version.",
+        ),
+    ] = False,
     allow_remote: Annotated[
         bool,
         Option(
@@ -568,6 +576,7 @@ def web(
             store_path=pathlib.Path(store_path),
             snapshot_path=pathlib.Path(snapshot_path),
             report_path=pathlib.Path(report_path),
+            check_updates=not no_update_check,
         )
     try:
         server = make_server(service, host, port, allow_remote=allow_remote)

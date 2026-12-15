@@ -15,6 +15,7 @@ import zipfile
 from typing import Any
 
 from upgrade_assurance_cli import __version__
+from upgrade_assurance_cli.web.updates import UpdateCheck
 from upgrade_assurance_cli.cli import actions as real_actions
 from upgrade_assurance_cli.cli.actions import snapshot_files_for_device
 from upgrade_assurance_cli.cli.discovery import (
@@ -242,6 +243,7 @@ class Service:
         report_path: pathlib.Path = pathlib.Path("reports"),
         fetch=fetch_firewalls,
         demo: bool = False,
+        check_updates: bool = False,
     ):
         self.inventory_path = pathlib.Path(inventory_path) if inventory_path else None
         self.backup_path = pathlib.Path(backup_path)
@@ -251,6 +253,7 @@ class Service:
         self.actions = actions
         self.fetch = fetch
         self.demo = demo
+        self.updates = UpdateCheck(__version__, enabled=check_updates and not demo)
         self.jobs = JobManager()
 
     @property
@@ -303,6 +306,7 @@ class Service:
         running = self.jobs.running
         return {
             "version": __version__,
+            "update": self.updates.status(),
             "demo": self.demo,
             "inventory": {
                 "path": str(self.inventory_path) if self.inventory_path else None,

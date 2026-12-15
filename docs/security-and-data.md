@@ -1,8 +1,13 @@
 # Security and data
 
 Upgrade Assurance runs entirely on your own computer. It talks to your firewalls and Panoramas through their XML API over
-HTTPS, and to nothing else except the Palo Alto Networks product pages when you ask it to update the published capacity
-limits.
+HTTPS. Apart from that it contacts only:
+
+* the Palo Alto Networks product pages, when you ask it to update the published capacity limits;
+* PyPI, the public package index, when the web interface is open, to tell you whether a newer release exists. It is one
+  plain request for the public page of this package, asked at most once a day, and it sends nothing about you, your
+  devices or your inventory. If PyPI cannot be reached, nothing is shown. To turn it off, start the web interface with
+  `--no-update-check` or set the environment variable `UA_NO_UPDATE_CHECK`.
 
 ## What the tool does on your devices
 
@@ -56,7 +61,7 @@ The web interface handles device logins, so it is strict by default:
   starts. Keep the link private.
 * Requests meant for another website or host name are refused, which also protects against attacks from other pages open
   in your browser.
-* It loads nothing from the internet.
+* The page itself loads nothing from the internet.
 * Only files the tool saved can be downloaded through it.
 
 To use it on another computer, keep it local there and reach it through an SSH tunnel; see
