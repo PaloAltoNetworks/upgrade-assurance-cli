@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.5.4 (2026-12-15)
+
+### Bug Fixes
+
+- A Readme tab in the web interface, and a notice when a newer release is available
+  ([#21](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/21),
+  [`0de03a1`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/0de03a18f1d08cbc8df9d85507a21ef26425b23d))
+
+- Documentation update: workflow diagram
+  ([#21](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/21),
+  [`0de03a1`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/0de03a18f1d08cbc8df9d85507a21ef26425b23d))
+
+
 ## v1.5.3 (2026-12-14)
 
 ### Bug Fixes
