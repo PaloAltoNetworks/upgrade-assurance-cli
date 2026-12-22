@@ -133,7 +133,7 @@ class FakeActions:
             }
         return results
 
-    def find_baselines(self, devices, folder):
+    def find_baselines(self, devices, folder, results=None):
         return {
             d.hostname: (pathlib.Path("b.json") if d.hostname == "10.0.0.1" else None)
             for d in devices
@@ -1081,11 +1081,12 @@ def test_the_demo_works_end_to_end_without_touching_anything_real():
     service = create_demo_service()
     assert service.state()["demo"] is True
     view = service.inventory_view()
-    assert {b["name"]: b["login"] for b in view["batches"]} == {
-        "lab-east": "set",
-        "lab-west": "asked",
-        "edge-sites": "partial",
-    }
+    logins = {b["name"]: b["login"] for b in view["batches"]}
+    assert logins["lab-west"] == "asked" and logins["edge-sites"] == "partial"
+    assert all(
+        logins[b] == "set"
+        for b in ("dc-core", "hq", "east-region", "branches", "cloud", "hq-panoramas")
+    )
     assert view["problems"] == []
 
     pano = service.discover_fetch({"panoramas": ["10.20.0.1"]})["panoramas"][0]
@@ -1736,7 +1737,7 @@ def test_the_post_upgrade_check_counts_only_after_the_snapshot(service, tmp_path
     )
     row = {r["host"]: r for r in service.fleet()["rows"]}["10.0.0.1"]
     post = row["stages"][3]
-    assert post["state"] == "attention" and "1 differences" in post["detail"]
+    assert post["state"] == "attention" and "1 difference from" in post["detail"]
     page = service.device_hub("10.0.0.1")
     assert page["post_upgrade"]["passed"] == 1 and page["post_upgrade"]["failed"] == [
         "arp"
@@ -2259,7 +2260,7 @@ def test_the_post_upgrade_check_compares_the_items_every_baseline_holds(
 ):
     first = _baseline(tmp_path, "a.json", ["routes", "nics", "arp_table", "fib_routes"])
     second = _baseline(tmp_path, "b.json", ["routes", "arp_table", "license"])
-    fake_actions.find_baselines = lambda devices, folder: {
+    fake_actions.find_baselines = lambda devices, folder, results=None: {
         d.hostname: (first if d.hostname == "10.0.0.1" else second) for d in devices
     }
     job = wait_done(service.start_job({"action": "post_upgrade", "targets": ["full"]}))
@@ -2283,7 +2284,7 @@ def test_the_post_upgrade_check_always_repeats_what_the_baseline_captured(
     service, fake_actions, tmp_path
 ):
     base = _baseline(tmp_path, "a.json", ["routes", "nics", "session_stats"])
-    fake_actions.find_baselines = lambda devices, folder: {
+    fake_actions.find_baselines = lambda devices, folder, results=None: {
         d.hostname: base for d in devices
     }
     choice = {

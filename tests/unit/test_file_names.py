@@ -175,3 +175,19 @@ def test_exports_and_checks_are_named_with_the_inventory_serial(tmp_path, monkey
     assert names[1].startswith("readiness_-_10.0.0.1_-_S9_") and names[1].endswith(
         ".json"
     )
+
+
+def test_a_snapshot_already_compared_after_an_upgrade_is_not_a_baseline(tmp_path):
+    snapshots, results = tmp_path / "snapshots", tmp_path / "store"
+    snapshots.mkdir(), results.mkdir()
+    before = "snapshot_fw_10.0.0.1_PA-440_0079_20261211T100000Z.json"
+    after = "snapshot_fw_10.0.0.1_PA-440_0079_20261213T100000Z.json"
+    for name in (before, after):
+        (snapshots / name).write_text("{}")
+    device = ResolvedDevice("10.0.0.1", "u", "p")
+    found = lambda: actions.find_baselines([device], snapshots, results)  # noqa: E731
+    assert found()["10.0.0.1"].name == after  # nothing was compared yet
+    (results / filenames.retype(after, "post-upgrade")).write_text("{}")
+    assert (
+        found()["10.0.0.1"].name == before
+    )  # checking again compares with the pre-upgrade snapshot

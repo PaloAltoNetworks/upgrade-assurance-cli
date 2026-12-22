@@ -969,7 +969,9 @@ class Menu:
 
     def flow_post_upgrade(self):
         selection = self.choose_devices("the post-upgrade check")
-        baselines = actions.find_baselines(selection.devices, self.snapshot_path)
+        baselines = actions.find_baselines(
+            selection.devices, self.snapshot_path, self.store_path
+        )
 
         missing = [d for d in selection.devices if baselines[d.hostname] is None]
         if missing:

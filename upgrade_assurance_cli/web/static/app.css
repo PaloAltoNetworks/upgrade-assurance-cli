@@ -757,37 +757,37 @@ button.pd:hover, button.pd:focus-visible { transform: scale(1.12); outline: none
 
 /* ---------- readme: the workflow strip ---------- */
 
-.wf-card { padding: 26px 22px 20px; }
-.wf { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: 10px; row-gap: 0; }
+.flow-card { padding: 26px 22px 20px; }
+.flow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: 10px; row-gap: 0; }
 .ph-backup { --ph: #3b6cf0; } .ph-check { --ph: #8b5cf6; } .ph-record { --ph: #0ea5c9; } .ph-upgrade { --ph: #64748b; } .ph-prove { --ph: #10b981; }
-.wf-band { margin: 0 0 20px; padding: 5px 0; text-align: center; border-radius: 999px; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.14em;
+.flow-band { margin: 0 0 20px; padding: 5px 0; text-align: center; border-radius: 999px; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--ph); background: color-mix(in srgb, var(--ph) 14%, transparent); }
-.wf-step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 0 4px 12px;
+.flow-step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 0 4px 12px;
   color: inherit; border-radius: 14px; transition: transform 0.15s, background 0.15s; }
-.wf-step:hover { text-decoration: none; background: var(--panel-hover); transform: translateY(-3px); }
-.wf-step::before { content: ""; position: absolute; top: 31px; left: -6px; right: -6px; height: 3px; background: var(--border-strong); z-index: 0; }
-.wf-step:nth-of-type(1)::before { left: 50%; } .wf-step:last-of-type::before { right: 50%; }
-.wf-dot { position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ph);
+.flow-step:hover { text-decoration: none; background: var(--panel-hover); transform: translateY(-3px); }
+.flow-step::before { content: ""; position: absolute; top: 31px; left: -6px; right: -6px; height: 3px; background: var(--border-strong); z-index: 0; }
+.flow-step:nth-of-type(1)::before { left: 50%; } .flow-step:last-of-type::before { right: 50%; }
+.flow-dot { position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ph);
   box-shadow: 0 0 0 5px var(--panel); }
-.wf-dot svg { width: 26px; height: 26px; }
-.wf-step.outside .wf-dot { background: var(--panel); color: var(--ph); border: 3px dashed var(--ph); }
-.wf-num { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem;
+.flow-dot svg { width: 26px; height: 26px; }
+.flow-step.outside .flow-dot { background: var(--panel); color: var(--ph); border: 3px dashed var(--ph); }
+.flow-num { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem;
   font-weight: 750; color: var(--bg); background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
-.wf-phase-tag { display: none; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ph); }
-.wf-step h3 { margin-top: 8px; font-size: 0.98rem; line-height: 1.25; }
-.wf-step p { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
-.wf-out { margin-top: auto; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 650; color: var(--ph);
+.flow-phase-tag { display: none; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ph); }
+.flow-step h3 { margin-top: 8px; font-size: 0.98rem; line-height: 1.25; }
+.flow-step p { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+.flow-out { margin-top: auto; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 650; color: var(--ph);
   background: color-mix(in srgb, var(--ph) 14%, transparent); }
-.wf-step.outside .wf-out { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); }
-.wf-note { display: flex; align-items: center; gap: 10px; margin: 20px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 0.9rem; }
-.wf-note svg { width: 18px; height: 18px; flex: none; color: var(--accent); }
-.wf-note strong { color: var(--text); }
+.flow-step.outside .flow-out { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); }
+.flow-note { display: flex; align-items: center; gap: 10px; margin: 20px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 0.9rem; }
+.flow-note svg { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.flow-note strong { color: var(--text); }
 @media (max-width: 1180px) {
-  .wf { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; }
-  .wf-band, .wf-step::before { display: none; }
-  .wf-phase-tag { display: block; }
+  .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; }
+  .flow-band, .flow-step::before { display: none; }
+  .flow-phase-tag { display: block; }
 }
-@media (max-width: 640px) { .wf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .readme-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .readme-list li { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
@@ -803,3 +803,27 @@ button.pd:hover, button.pd:focus-visible { transform: scale(1.12); outline: none
 .ver-badge.ok { color: var(--ok); background: var(--ok-bg); }
 .ver-badge.new { color: #fff; background: var(--accent); }
 .ver-badge.new:hover { text-decoration: none; filter: brightness(1.1); }
+
+
+/* ---------- a run in a popup: the setup, then the progress ---------- */
+.modal-back { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 3vh 3vw; background: rgba(5, 8, 20, 0.6); backdrop-filter: blur(3px); animation: fade 0.15s ease both; }
+.modal { width: min(1080px, 100%); max-height: 94vh; display: flex; flex-direction: column; border-radius: 18px; background: var(--bg); border: 1px solid var(--border-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); overflow: hidden; animation: pop 0.2s ease both; }
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+.modal .modal-card { margin: 0; border: 0; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; min-height: 0; flex: 1; background: transparent; }
+.modal .modal-card > .card-head { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.modal .run-body { overflow: auto; min-height: 0; flex: 1; padding: 18px 2px 0; }
+.modal .run-foot { position: sticky; bottom: 0; margin: 18px 0 0; padding: 14px 0 4px; background: var(--bg); border-top: 1px solid var(--border); z-index: 2; }
+.modal .wf-intro, .modal .wf-sec, .modal .wf-notes { background: var(--panel); }
+.wiz-steps { list-style: none; margin: 0 0 16px; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.wiz-steps li { flex: 1 1 0; min-width: 120px; }
+.wiz-dot { width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--muted); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: left; }
+.wiz-dot:hover { background: var(--panel-hover); }
+.wiz-n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; background: var(--border); color: var(--text); }
+.wiz-n svg { width: 13px; height: 13px; }
+.wiz-steps .cur .wiz-dot { border-color: var(--accent); color: var(--text); background: var(--info-bg); }
+.wiz-steps .cur .wiz-n { background: var(--accent); color: #fff; }
+.wiz-steps .past .wiz-n { background: var(--ok); color: #fff; }
+.wiz-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiz-nav { margin-top: 14px; align-items: center; }

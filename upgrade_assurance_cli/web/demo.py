@@ -12,8 +12,9 @@ import pathlib
 import random
 import tempfile
 import time
+import types
 
-from upgrade_assurance_cli.cli.actions import Comparison
+from upgrade_assurance_cli.cli import actions as real_actions
 from upgrade_assurance_cli.cli.discovery import DiscoveredFirewall
 from upgrade_assurance_cli.cli import capacity_run, filenames
 from upgrade_assurance_cli.cli.capacity_collect import DeviceSnapshot
@@ -24,61 +25,14 @@ from upgrade_assurance_cli.cli.exporter import (
     BackupTypeEnum,
 )
 from upgrade_assurance_cli.cli import commands_run
+from upgrade_assurance_cli.cli import snapshots as snapshots_module
+from upgrade_assurance_cli.cli.facts import facts_path, save_facts
 from upgrade_assurance_cli.cli.progress import reporter_for, run_with_progress
 from upgrade_assurance_cli.cli.results import DeviceResult
+from upgrade_assurance_cli.web import demo_fleet, hub
 from upgrade_assurance_cli.web.service import Service
 
-DEMO_INVENTORY = """\
-# A demo inventory: made-up firewalls, no real passwords.
-panoramas:
-  - host: 10.20.0.1
-    name: panorama-demo
-    user: admin
-    password_env: DEMO_LOGIN
-
-batches:
-  - name: lab-east
-    user: admin
-    password_env: DEMO_LOGIN
-    hosts:
-      - host: 10.20.1.11
-        name: east-fw-01
-        serial: '007900000010001'
-        model: PA-3220
-      - host: 10.20.1.12
-        name: east-fw-02
-        serial: '007900000010002'
-        model: PA-3220
-      - host: 10.20.1.13
-        name: east-fw-03
-        serial: '007900000010003'
-        model: PA-3220
-      - host: 10.20.1.14
-        name: east-fw-04
-        serial: '007900000010004'
-        model: PA-440
-
-  - name: lab-west
-    hosts:
-      - host: 10.20.2.21
-        name: west-fw-01
-        model: PA-VM
-      - host: 10.20.2.22
-        name: west-fw-02
-        model: PA-VM
-      - 10.20.2.23
-
-  - name: edge-sites
-    user: admin
-    hosts:
-      - host: 10.20.3.31
-        name: edge-branch-a
-        model: PA-440
-      - host: 10.20.3.32
-        name: edge-branch-b
-        model: PA-440
-        password_env: DEMO_LOGIN
-"""
+DEMO_INVENTORY = demo_fleet.inventory_yaml()
 
 FAILING = {
     "10.20.1.13",
@@ -96,39 +50,19 @@ CHECKS = [
 ]
 
 
-def _pause(low: float, high: float, rnd: random.Random):
-    time.sleep(rnd.uniform(low, high))
-
-
-def _serial(device, rnd: random.Random) -> str:
-    """The serial in the inventory, or a made-up one, as the real tool would read it from the device."""
-    return device.serial or "0079" + str(rnd.randint(10**10, 10**11 - 1))
-
-
-def _demo_name(kind: str, device, rnd: random.Random, suffix: str = ".json") -> str:
-    """The standard file name (see `filenames`), as the real tool would write it for this device."""
-    model = rnd.choice(["PA-3220", "PA-440", "PA-5220", "PA-460"])
-    return filenames.build(
-        kind,
-        device.hostname,
-        name=device.name,
-        model=model,
-        serial=_serial(device, rnd),
-        extension=suffix,
+def _profile(device):
+    """The made-up device behind an inventory entry: the estate's own, or a plain one for a device added in the demo."""
+    known = demo_fleet.BY_HOST.get(device.hostname)
+    if known:
+        return known
+    name = device.name or f"fw-{device.hostname.replace('.', '-')}"
+    return demo_fleet.Device(
+        device.hostname, name, "PA-3220", "10.2.9-h1", "standalone", "", site="regional"
     )
 
 
-def _demo_ha(rnd: random.Random) -> dict:
-    """A made-up HA state, so every group can be seen in the demo."""
-    kind = rnd.choice(["active", "passive", "standalone", "standalone", "attention"])
-    if kind == "standalone":
-        return {"enabled": False, "role": "standalone", "state": "standalone"}
-    peer = "passive" if kind == "active" else "active"
-    if kind == "attention":
-        return {"enabled": True, "mode": "Active-Passive", "state": "non-functional",
-                "role": "attention", "peer_state": "active", "peer_link": "down", "sync": "unknown"}  # fmt: skip
-    return {"enabled": True, "mode": "Active-Passive", "state": kind, "role": kind,
-            "peer_state": peer, "peer_link": "up", "sync": "synchronized"}  # fmt: skip
+def _pause(low: float, high: float, rnd: random.Random):
+    time.sleep(rnd.uniform(low, high))
 
 
 def _steps(
@@ -147,15 +81,13 @@ def _steps(
 class DemoActions:
     """The same functions as `upgrade_assurance_cli.cli.actions`, simulated."""
 
-    def __init__(
-        self,
-        backup_path: pathlib.Path,
-        store_path: pathlib.Path,
-        snapshot_path: pathlib.Path,
-    ):
+    def __init__(self, backup_path, store_path, snapshot_path):
         self.backup_path = backup_path
         self.store_path = store_path
         self.snapshot_path = snapshot_path
+        self._after: set[str] = (
+            set()
+        )  # devices whose next snapshot is the one taken after their upgrade
 
     def run_backup(
         self,
@@ -171,32 +103,41 @@ class DemoActions:
             progress, rnd = reporter_for(device.hostname), random.Random(
                 device.hostname + export_type.value
             )
+            profile = _profile(device)
             progress("Connecting")
-            _pause(0.3, 0.9, rnd)
+            _pause(0.4, 0.9, rnd)
             if device.hostname in FAILING:
                 return DeviceResult(
                     device.hostname, False, LOGIN_ERROR, name=device.name
                 )
-            size = rnd.randint(30, 95)
+            size = rnd.randint(48, 140)
             if export_type == BackupTypeEnum.tech_support_file:
                 progress("Requesting tech support file")
                 _pause(0.3, 0.6, rnd)
-                _steps(progress, "Generating tech support file", rnd, 12, 0.2, 0.5)
+                _steps(progress, "Generating tech support file", rnd, 14, 0.18, 0.34)
                 for i in range(21):
                     progress(f"Downloading {size * i // 20} of {size} MB", i * 5)
-                    _pause(0.04, 0.1, rnd)
+                    _pause(0.05, 0.1, rnd)
             elif export_type == BackupTypeEnum.device_state:
-                progress("Downloading device state")
-                _pause(0.8, 1.8, rnd)
+                _steps(progress, "Downloading device state", rnd, 14, 0.12, 0.24)
             else:
-                progress("Exporting configuration")
-                _pause(0.6, 1.4, rnd)
+                _steps(progress, "Exporting configuration", rnd, 8, 0.1, 0.2)
             progress("Saving")
             _pause(0.1, 0.3, rnd)
-            suffix = ".xml" if export_type == BackupTypeEnum.configuration else ".tgz"
-            name = _demo_name(export_type.value, device, rnd, suffix)
+            xml = export_type == BackupTypeEnum.configuration
+            target = folder / demo_fleet.name_of(
+                export_type.value, profile, extension=".xml" if xml else ".tgz"
+            )
+            demo_fleet.write(
+                target,
+                (
+                    demo_fleet.configuration_bytes(profile)
+                    if xml
+                    else demo_fleet.tech_support_bytes(profile)
+                ),
+            )
             return DeviceResult(
-                device.hostname, True, output_file=str(folder / name), name=device.name
+                device.hostname, True, output_file=str(target), name=device.name
             )
 
         return run_with_progress(
@@ -212,7 +153,6 @@ class DemoActions:
         backup_path=None,
     ):
         store_path = pathlib.Path(store_path)
-        # the checks that were asked for, or a few if the old-style list was given
         plan = (
             [n for n, _ in check_config]
             if check_config and isinstance(check_config[0], tuple)
@@ -223,49 +163,22 @@ class DemoActions:
             progress, rnd = reporter_for(device.hostname), random.Random(
                 device.hostname
             )
+            profile = _profile(device)
             progress("Connecting")
             _pause(0.3, 0.8, rnd)
             if device.hostname in FAILING:
                 return DeviceResult(
                     device.hostname, False, LOGIN_ERROR, name=device.name
                 )
-            role = _demo_ha(random.Random(device.hostname + "ha"))["role"]
-            report = {}
             for number, check in enumerate(plan, 1):
                 progress(
                     f"Check {number} of {len(plan)}: {check}",
                     int(number * 100 / len(plan)),
                 )
-                _pause(0.05, 0.2, rnd)
-                if check == "ha" and role == "standalone":
-                    status, reason = (
-                        "SKIPPED",
-                        "Standalone firewall: there is no HA pair to check.",
-                    )
-                elif check == "environmentals" and rnd.random() < 0.5:
-                    status, reason = (
-                        "SKIPPED",
-                        "Virtual machine: it has no hardware sensors.",
-                    )
-                elif check == "target_image" and not target_version:
-                    status, reason = "SKIPPED", "No target version was chosen."
-                elif check == "ntp_sync" and rnd.random() < 0.25:
-                    status, reason = "ERROR", "No NTP server configured."
-                elif rnd.random() < 0.12:
-                    status, reason = (
-                        "FAIL",
-                        f"{check} did not meet the requirement (demo)",
-                    )
-                else:
-                    status, reason = "SUCCESS", ""
-                report[check] = {
-                    "state": status == "SUCCESS",
-                    "status": status,
-                    "reason": reason,
-                }
-            store_path.mkdir(parents=True, exist_ok=True)
-            target = store_path / _demo_name("readiness", device, rnd)
-            target.write_text(json.dumps(report, indent=2))
+                _pause(0.04, 0.14, rnd)
+            report = demo_fleet.readiness_report(profile, plan, target_version)
+            target = store_path / demo_fleet.name_of("readiness", profile)
+            demo_fleet.write(target, demo_fleet.dumps(report))
             return DeviceResult(
                 device.hostname, True, output_file=str(target), name=device.name
             )
@@ -273,21 +186,47 @@ class DemoActions:
         return run_with_progress(worker, devices, "Readiness checks (demo)")
 
     def run_snapshot(self, devices, check_config, snapshot_store_path):
+        wanted = [
+            next(iter(i)) if isinstance(i, dict) else i for i in check_config or []
+        ] or None
+        after = set(self._after)
+        self._after = (
+            set()
+        )  # only the snapshot that follows a baseline lookup is an "after"
+        labels = {
+            "nics": "interfaces",
+            "routes": "routing table",
+            "bgp_peers": "BGP peers",
+            "license": "licenses",
+            "arp_table": "ARP table",
+            "session_stats": "session statistics",
+            "ip_sec_tunnels": "IPsec tunnels",
+        }
+
         def worker(device):
             progress, rnd = reporter_for(device.hostname), random.Random(
                 device.hostname
             )
+            profile = _profile(device)
             progress("Connecting")
             _pause(0.3, 0.8, rnd)
             if device.hostname in FAILING:
                 return DeviceResult(
                     device.hostname, False, LOGIN_ERROR, name=device.name
                 )
-            progress("Taking snapshots")
-            _pause(1.0, 2.0, rnd)
-            target = pathlib.Path(snapshot_store_path) / _demo_name(
-                "snapshot", device, rnd
+            items = demo_fleet.snapshot_items(
+                profile, wanted, after=device.hostname in after
             )
+            for number, name in enumerate(items, 1):
+                progress(
+                    f"Reading {labels.get(name, name)}",
+                    int(number * 100 / len(items)),
+                )
+                _pause(0.25, 0.55, rnd)
+            target = pathlib.Path(snapshot_store_path) / demo_fleet.name_of(
+                "snapshot", profile
+            )
+            demo_fleet.write(target, demo_fleet.dumps(items))
             return DeviceResult(
                 device.hostname, True, output_file=str(target), name=device.name
             )
@@ -312,60 +251,54 @@ class DemoActions:
         """Made-up readings that go through the real analysis and the real report, with a few rows near their limits."""
         limits = Limits()
         snapshots = {}
+        # tech support files that already exist (the workflow's first step made them) are read, not built again
+        from_files = {}
+        for f in files or []:
+            found = filenames.parse(pathlib.Path(f).name)
+            if found and found.address not in from_files:
+                from_files[found.address] = types.SimpleNamespace(
+                    hostname=found.address, name=found.name
+                )
+        devices = list(devices) + [
+            d
+            for host, d in from_files.items()
+            if host not in {x.hostname for x in devices}
+        ]
 
         def worker(device):
             progress, rnd = reporter_for(device.hostname), random.Random(
                 device.hostname
             )
             progress("Connecting")
-            _pause(0.3, 0.8, rnd)
+            _pause(0.4, 0.9, rnd)
             if device.hostname in FAILING:
                 return DeviceResult(
                     device.hostname, False, LOGIN_ERROR, name=device.name
                 )
-            progress("Reading the firewall")
-            _pause(0.6, 1.4, rnd)
-            model = rnd.choice(["PA-3220", "PA-440", "PA-5220", "PA-460"])
-            snapshot = DeviceSnapshot(
-                source="live", host=device.hostname, hostname=device.name or f"fw-{device.hostname.replace('.', '-')}",
-                serial=_serial(device, rnd), model=model, family=model.split("-")[1], sw_version="10.2." + str(rnd.randint(3, 9)),
-                uptime=f"{rnd.randint(2, 90)} days, {rnd.randint(0, 23)}:{rnd.randint(10, 59)}:{rnd.randint(10, 59)}",
-                taken_at=datetime.datetime.now(),
-            )  # fmt: skip
-            for metric in limits.metrics:
-                published = limits.limit(model, metric["key"])
-                if published and published.value:
-                    share = (
-                        rnd.choice(
-                            [0.02, 0.05, 0.1, 0.18, 0.3, 0.45, 0.62, 0.74, 0.93, 1.04]
-                        )
-                        if rnd.random() < 0.35
-                        else rnd.uniform(0, 0.25)
-                    )
-                    snapshot.counts[metric["key"]] = (
-                        round(published.value * share, 1)
-                        if published.unit == "Mbps"
-                        else int(published.value * share)
-                    )
-            snapshot.session_maximum = limits.limit(model, "max_sessions").value
-            wave = [rnd.randint(1, 60) for _ in range(24)]
-            snapshot.session_history = {
-                "hour": {"average": [w // 2 for w in wave], "maximum": wave},
-                "day": {"average": [rnd.randint(1, 30) for _ in range(7)], "maximum": [rnd.randint(30, 80) for _ in range(7)]},
-                "week": {"average": [rnd.randint(1, 25) for _ in range(13)], "maximum": [rnd.randint(25, 90) for _ in range(13)]},
-            }  # fmt: skip
+            if device.hostname not in from_files:
+                _steps(progress, "Generating tech support file", rnd, 10, 0.15, 0.3)
+            _steps(progress, "Reading the tech support file", rnd, 6, 0.1, 0.2)
+            snapshot = demo_fleet.capacity_snapshot(
+                _profile(device), datetime.datetime.now(), limits
+            )
             snapshots[device.hostname] = snapshot
             return DeviceResult(device.hostname, True, name=snapshot.hostname)
 
         results = run_with_progress(worker, devices, "Capacity (demo)")
         capacity_run.finish(
-            results, snapshots,
+            results,
+            snapshots,
             capacity_run.Options(
-                warning=warning, critical=critical, window=window, stat=stat, limits=limits,
+                warning=warning,
+                critical=critical,
+                window=window,
+                stat=stat,
+                limits=limits,
                 store_path=pathlib.Path(store_path),
-                report_path=pathlib.Path(report_path) if report_path else None, on_report=on_report,
+                report_path=pathlib.Path(report_path) if report_path else None,
+                on_report=on_report,
             ),
-        )  # fmt: skip
+        )
         return results
 
     def run_commands(
@@ -421,6 +354,7 @@ class DemoActions:
             progress, rnd = reporter_for(device.hostname), random.Random(
                 device.hostname
             )
+            profile = _profile(device)
             progress("Connecting")
             _pause(0.3, 0.9, rnd)
             if device.hostname in FAILING:
@@ -429,68 +363,36 @@ class DemoActions:
                 )
             progress("Reading system information")
             _pause(0.4, 0.9, rnd)
-            hostname = device.name or f"fw-{device.hostname.replace('.', '-')}"
             return DeviceResult(
                 device.hostname,
                 True,
-                f"{hostname} · PA-VM · PAN-OS 10.2.{rnd.randint(3, 9)} · up 41 days",
-                name=hostname,
+                f"{profile.name} · {profile.model} · PAN-OS {profile.version} · up 86 days",
+                name=profile.name,
                 details={
-                    "name": hostname,
-                    "serial": "0079" + str(rnd.randint(10**10, 10**11 - 1)),
-                    "model": "PA-VM",
-                    "facts": {
-                        "ha": _demo_ha(rnd),
-                        "sw_version": "10.2." + str(rnd.randint(3, 9)),
-                        "uptime": "41 days, 3:12:09",
-                        "checked_at": datetime.datetime.now(tz=datetime.UTC).isoformat(
-                            timespec="seconds"
-                        ),
-                    },
+                    "name": profile.name,
+                    "serial": profile.serial,
+                    "model": profile.model,
+                    "facts": demo_fleet.facts_of(profile),
                 },
             )
 
         return run_with_progress(worker, devices, "Connectivity check (demo)")
 
-    def find_baselines(self, devices, snapshot_store_path):
-        # every second device already has a baseline snapshot, so both outcomes can be seen
-        return {
-            d.hostname: (
-                pathlib.Path(
-                    filenames.build(
-                        "snapshot", d.hostname, name=d.name, when=1700000000
-                    )
-                )
-                if i % 2 == 0
-                else None
-            )
-            for i, d in enumerate(devices)
-        }
+    def find_baselines(self, devices, snapshot_store_path, result_store_path=None):
+        """The latest snapshot of each device. A device that has one is about to be snapshotted again, after its upgrade."""
+        baselines = real_actions.find_baselines(
+            devices, snapshot_store_path, result_store_path
+        )
+        self._after = {h for h, p in baselines.items() if p}
+        return baselines
 
     def compare_with_baselines(
         self, results, baselines, comparison_config, result_store_path
     ):
-        comparisons = []
-        for result in results:
-            baseline = baselines.get(result.hostname)
-            if not result.success or baseline is None:
-                continue
-            rnd = random.Random(result.hostname)
-            failed = rnd.choice([0, 0, 0, 2, 4])
-            comparisons.append(
-                Comparison(
-                    hostname=result.hostname,
-                    name=result.name,
-                    baseline=baseline,
-                    baseline_taken=datetime.datetime.now()
-                    - datetime.timedelta(hours=rnd.randint(2, 30)),
-                    output=pathlib.Path("demo"),
-                    passed=7 - failed // 2,
-                    failed=failed // 2,
-                    verdict="pass" if failed == 0 else "check",
-                )
-            )
-        return comparisons
+        """The real comparison of the two snapshots, so what it finds is what the real tool would find."""
+        return real_actions.compare_with_baselines(
+            results, baselines, comparison_config, result_store_path
+        )
 
 
 def demo_fetch(host: str, user: str, password: str) -> list[DiscoveredFirewall]:
@@ -578,8 +480,138 @@ def demo_fetch(host: str, user: str, password: str) -> list[DiscoveredFirewall]:
     ]
 
 
+def seed_history(inventory, backups, store, snapshots, reports):
+    """Two maintenance windows already under way, with the files their devices would have left by now.
+
+    The firewalls of the first window are at different points of the path (see `demo_fleet`): some finished and
+    compared after their upgrade, some waiting for it, some part way, some not started. The Panorama window has one
+    Panorama upgraded and one to go. The files are real, in the real formats, so every page reads them as it would.
+    """
+    now = datetime.datetime.now()
+    started = now - datetime.timedelta(hours=52)
+    path = hub.windows_path(inventory)
+    notes = {
+        demo_fleet.FIREWALL_WINDOW: "Saturday 02:00 to 06:00. Passive firewalls first, then the actives after a failover.",
+        demo_fleet.PANORAMA_WINDOW: "Sunday 01:00 to 03:00. The secondary first, then the primary.",
+    }
+    for name, hosts in demo_fleet.fleet_hosts().items():
+        hub.save_window(path, name, hosts, notes[name], "", demo_fleet.TARGET_VERSION)
+    windows = hub.load_windows(path)
+    for window in windows.values():
+        window["created"] = window["started"] = started.isoformat(timespec="seconds")
+    hub._write_windows(path, windows)
+    save_facts(
+        facts_path(inventory),
+        {
+            d.host: demo_fleet.facts_of(d)
+            for d in (*demo_fleet.FIREWALLS, *demo_fleet.OTHERS, *demo_fleet.PANORAMAS)
+        },
+    )
+
+    limits = Limits()
+    capacity, results = {}, []
+    for device in (*demo_fleet.FIREWALLS, *demo_fleet.PANORAMAS):
+        if not device.stage:
+            continue
+
+        def at(low: int, high: int) -> datetime.datetime:
+            r = random.Random(f"{device.host}-{low}")
+            return started + datetime.timedelta(
+                hours=r.randint(low, high), minutes=r.randint(0, 55)
+            )
+
+        def put(folder, kind, when, data, extension=".json"):
+            target = pathlib.Path(folder) / demo_fleet.name_of(
+                kind, device, when.timestamp(), extension
+            )
+            demo_fleet.write(target, data)
+            return target
+
+        if device.stage in "AB":
+            put(
+                backups / BACKUP_SUBFOLDERS[BackupTypeEnum.tech_support_file],
+                "tech-support",
+                at(3, 6),
+                demo_fleet.tech_support_bytes(device),
+                ".tgz",
+            )
+        if device.stage in "ABC":
+            if not device.panorama:
+                put(
+                    backups / BACKUP_SUBFOLDERS[BackupTypeEnum.device_state],
+                    "device-state",
+                    at(6, 8),
+                    demo_fleet.tech_support_bytes(device),
+                    ".tgz",
+                )
+            put(
+                backups / BACKUP_SUBFOLDERS[BackupTypeEnum.configuration],
+                "configuration",
+                at(8, 10),
+                demo_fleet.configuration_bytes(device),
+                ".xml",
+            )
+            plan = [
+                c["name"]
+                for c in readiness_catalog()
+                if c["default_on"]
+                and c["scope"]
+                in ("both", "panorama" if device.panorama else "firewall")
+            ]
+            put(
+                store,
+                "readiness",
+                at(12, 20),
+                demo_fleet.dumps(demo_fleet.readiness_report(device, plan)),
+            )
+        if device.stage in "AB":
+            taken = at(20, 24)
+            capacity[device.host] = demo_fleet.capacity_snapshot(device, taken, limits)
+            results.append(DeviceResult(device.host, True, name=device.name))
+            items = (
+                snapshots_module.PANORAMA_ITEM_NAMES
+                if device.panorama
+                else snapshots_module.DEFAULT_ITEMS
+            )
+            before = put(
+                snapshots,
+                "snapshot",
+                at(26, 30),
+                demo_fleet.dumps(demo_fleet.snapshot_items(device, items)),
+            )
+            if device.stage == "A":  # upgraded: snapshotted again and compared
+                moment = now - datetime.timedelta(
+                    hours=random.Random(device.host).randint(1, 4)
+                )
+                after = put(
+                    snapshots,
+                    "snapshot",
+                    moment,
+                    demo_fleet.dumps(
+                        demo_fleet.snapshot_items(device, items, after=True)
+                    ),
+                )
+                real_actions.compare_snapshot_files(
+                    before,
+                    after,
+                    snapshots_module.comparison_config(list(items), None),
+                    store,
+                )
+    capacity_run.finish(
+        results,
+        capacity,
+        capacity_run.Options(limits=limits, store_path=store, report_path=reports),
+    )
+
+
+def readiness_catalog():
+    from upgrade_assurance_cli.cli import readiness
+
+    return readiness.CATALOG
+
+
 def create_demo_service() -> Service:
-    """A service backed by a temporary demo inventory and simulated work."""
+    """A service backed by a temporary demo inventory and simulated work, with two maintenance windows under way."""
     folder = pathlib.Path(tempfile.mkdtemp(prefix="ua-demo-"))
     os.environ.setdefault(
         "DEMO_LOGIN", "demo"
@@ -593,6 +625,7 @@ def create_demo_service() -> Service:
         folder / "snapshots",
     )
     reports = folder / "reports"
+    seed_history(inventory, backups, store, snapshots, reports)
     return Service(
         inventory_path=inventory,
         backup_path=backups,

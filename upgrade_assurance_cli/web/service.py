@@ -536,7 +536,9 @@ class Service:
         }
         if payload.get("action") == "post_upgrade":
             resolved = [_Stub(d["host"], d["name"]) for d in devices]
-            baselines = self.actions.find_baselines(resolved, self.snapshot_path)
+            baselines = self.actions.find_baselines(
+                resolved, self.snapshot_path, self.store_path
+            )
             result["without_baseline"] = [
                 h for h, path in baselines.items() if path is None
             ]
@@ -911,7 +913,7 @@ class Service:
                 except InventoryError as e:
                     job.extra["inventory_changes_error"] = str(e)
         elif action == "post_upgrade":
-            baselines = a.find_baselines(devices, self.snapshot_path)
+            baselines = a.find_baselines(devices, self.snapshot_path, self.store_path)
             job.extra["without_baseline"] = [
                 h for h, p in baselines.items() if p is None
             ]
@@ -2612,6 +2614,28 @@ class Service:
             snapshot = {"items": snapshot["items"], "compare": snapshot["compare"]}
         hub.save_window(path, name, hosts, note, when, target, snapshot)
         return {"saved": name, "devices": len(set(hosts))}
+
+    def rename_window(self, payload: dict) -> dict:
+        path = self.windows_path
+        name = _text(payload.get("name"), "name", 60)
+        new_name = _text(payload.get("new_name"), "new name", 60).strip()
+        if not re.fullmatch(r"[A-Za-z0-9 ._()-]+", new_name):
+            raise ApiError(
+                "A window name can use letters, digits, spaces and . _ ( ) -"
+            )
+        if path is None or name not in hub.load_windows(path):
+            raise ApiError("There is no window with that name", 404)
+        if new_name == name:
+            return {"renamed": name}
+        if new_name in hub.load_windows(path):
+            raise ApiError("There is already a window with that name")
+        running = self.jobs.running
+        if running and (running.info or {}).get("window") == name:
+            raise ApiError(
+                "A run is in progress for this window. Rename it when the run ends."
+            )
+        hub.rename_window(path, name, new_name)
+        return {"renamed": new_name}
 
     def delete_window(self, payload: dict) -> dict:
         path = self.windows_path

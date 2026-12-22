@@ -65,6 +65,12 @@ inventory, and simulated runs:
 assurance-cli web --demo
 ```
 
+Demo mode also comes with two maintenance windows already under way, one for a group of firewalls of different models
+and HA states and one for Panoramas, with backups, snapshots and results at different stages. Open the **Maintenance
+windows** page to see the progress bars, the routes, BGP peers and sessions before and after an upgrade, and a few
+devices that need attention. Runs started in the demo take a few seconds and move the windows forward. The windows
+exist only in demo mode.
+
 ## Add your devices
 
 The tool keeps your devices in an inventory file, `inventory.yaml`, in the folder where you start it. If there is none,

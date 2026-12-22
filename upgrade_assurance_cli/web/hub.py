@@ -389,7 +389,7 @@ def stage_states(
                 "attention" if failed else "ok",
                 after,
                 (
-                    f"{len(failed)} differences from the snapshot"
+                    f"{_count(len(failed), 'difference')} from the snapshot"
                     if failed
                     else "Matches the snapshot"
                 ),
@@ -632,6 +632,16 @@ def delete_window(path: pathlib.Path, name: str) -> bool:
     windows = load_windows(path)
     if windows.pop(name, None) is None:
         return False
+    _write_windows(path, windows)
+    return True
+
+
+def rename_window(path: pathlib.Path, name: str, new_name: str) -> bool:
+    """Gives a window another name. Everything it holds (devices, marks, status, snapshot settings) moves with it."""
+    windows = load_windows(path)
+    if name not in windows or new_name in windows:
+        return False
+    windows[new_name] = windows.pop(name)
     _write_windows(path, windows)
     return True
 
@@ -977,7 +987,10 @@ def path_states(
             if after is not None:
                 failed = (post_info or {}).get("failed") or []
                 state, detail = (
-                    ("attention", f"{len(failed)} differences from the snapshot")
+                    (
+                        "attention",
+                        f"{_count(len(failed), 'difference')} from the snapshot",
+                    )
                     if failed
                     else ("done", "Matches the snapshot")
                 )
