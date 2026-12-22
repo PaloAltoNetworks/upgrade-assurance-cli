@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.5.5 (2026-12-22)
+
+### Bug Fixes
+
+- Demo maintenance windows, popup runs, window rename and a post-upgrade check that keeps its
+  findings ([#22](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/pull/22),
+  [`96ac1fa`](https://github.com/PaloAltoNetworks/upgrade-assurance-cli/commit/96ac1fa4f8c3607ce23bf4533a4f99adde7cdda6))
+
+
 ## v1.5.4 (2026-12-15)
 
 ### Bug Fixes
