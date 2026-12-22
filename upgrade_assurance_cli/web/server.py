@@ -380,6 +380,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/readiness/profile/delete": service.delete_readiness_profile,
             "/api/windows": service.save_window,
             "/api/windows/delete": service.delete_window,
+            "/api/windows/rename": service.rename_window,
             "/api/results/delete": service.delete_result,
             "/api/windows/mark": service.mark_step,
             "/api/windows/restart": service.restart_window,

@@ -226,7 +226,7 @@ function buildShell() {
     h("button", { class: "btn icon-btn ghost", id: "themebtn", "aria-label": "Switch between dark and light", onclick: toggleTheme }));
 
   setChildren($("#app"),
-    S.state.demo ? h("div", { class: "demo-banner" }, "DEMO MODE: made-up firewalls and a temporary inventory. Nothing real is touched.") : null,
+    S.state.demo ? h("div", { class: "demo-banner" }, "DEMO MODE: demo firewalls and a temporary inventory. Nothing real is touched.") : null,
     h("div", { class: "app" }, sidebar, h("div", { class: "main" }, topbar, h("main", { id: "page", class: "page" }))));
   renderTopbarBits();
 }
@@ -284,13 +284,13 @@ function workflowStrip() {
     const last = bands[bands.length - 1];
     if (last && last.phase === step.phase) last.span += 1; else bands.push({ phase: step.phase, span: 1 });
   }
-  return h("div", { class: "wf", role: "list" },
-    ...bands.map((b) => h("div", { class: "wf-band ph-" + b.phase, style: { gridColumn: "span " + b.span } }, WORKFLOW_PHASES[b.phase])),
-    ...WORKFLOW.map((step) => h("a", { class: "wf-step ph-" + step.phase + (step.outside ? " outside" : ""), href: step.href, role: "listitem",
+  return h("div", { class: "flow", role: "list" },
+    ...bands.map((b) => h("div", { class: "flow-band ph-" + b.phase, style: { gridColumn: "span " + b.span } }, WORKFLOW_PHASES[b.phase])),
+    ...WORKFLOW.map((step) => h("a", { class: "flow-step ph-" + step.phase + (step.outside ? " outside" : ""), href: step.href, role: "listitem",
       title: "Open: " + step.title },
-      h("div", { class: "wf-dot" }, icon(step.icon), h("span", { class: "wf-num" }, String(step.n))),
-      h("div", { class: "wf-phase-tag" }, WORKFLOW_PHASES[step.phase]),
-      h("h3", null, step.title), h("p", null, step.text), h("span", { class: "wf-out" }, step.out))));
+      h("div", { class: "flow-dot" }, icon(step.icon), h("span", { class: "flow-num" }, String(step.n))),
+      h("div", { class: "flow-phase-tag" }, WORKFLOW_PHASES[step.phase]),
+      h("h3", null, step.title), h("p", null, step.text), h("span", { class: "flow-out" }, step.out))));
 }
 
 function updateStatus() {
@@ -313,8 +313,8 @@ async function ReadmePage(root) {
     h("h1", null, "From the first backup to a proven upgrade"),
     h("p", null, "Every firewall and Panorama goes through the same eight steps. The tool does the work and keeps the proof. Click a step to open it.")));
 
-  root.append(h("div", { class: "card wf-card" }, workflowStrip(),
-    h("p", { class: "wf-note" }, icon("calendar"),
+  root.append(h("div", { class: "card flow-card" }, workflowStrip(),
+    h("p", { class: "flow-note" }, icon("calendar"),
       h("span", null, h("strong", null, "A maintenance window"), " follows every device through all eight steps: what is done, what is next, and what blocks the upgrade. ",
         h("a", { href: "#/windows" }, "Open maintenance windows")))));
 
@@ -413,6 +413,14 @@ function exportMenu(items, label = "Export") {
     h("summary", { class: "btn small" }, icon("download"), label, icon("chevron")),
     h("div", { class: "menu-list" }, items.map(([text, href, hint]) =>
       h("a", { href, download: "", onclick: () => { box.open = false; } }, h("strong", null, text), hint ? h("span", { class: "small muted" }, hint) : null))));
+  return box;
+}
+/* a button that opens a short list of actions: [title, hint, what to do] */
+function actionMenu(label, ic, items) {
+  const box = h("details", { class: "menu" },
+    h("summary", { class: "btn small ghost" }, icon(ic), label, icon("chevron")),
+    h("div", { class: "menu-list" }, items.map(([text, hint, go]) =>
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); box.open = false; go(); } }, h("strong", null, text), hint ? h("span", { class: "small muted" }, hint) : null))));
   return box;
 }
 document.addEventListener("click", (e) => { for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
@@ -540,7 +548,7 @@ function haFilterBar(devices, selected, onChange) {
     for (const d of typeof devices === "function" ? devices() : devices) { const r = haRole(d.facts); counts[r] = (counts[r] || 0) + 1; }
     setChildren(bar,
     h("button", { class: "chip-btn" + (selected.size ? "" : " active"), "aria-pressed": String(!selected.size), onclick: () => { selected.clear(); draw(); onChange(); } }, "Any HA state"),
-    HA_ORDER.filter((r) => counts[r] || selected.has(r)).map((r) => h("button", { class: "chip-btn" + (selected.has(r) ? " active" : ""), "aria-pressed": String(selected.has(r)),
+    HA_ORDER.filter((r) => r !== "attention" && (counts[r] || selected.has(r))).map((r) => h("button", { class: "chip-btn" + (selected.has(r) ? " active" : ""), "aria-pressed": String(selected.has(r)),
       onclick: () => { if (selected.has(r)) selected.delete(r); else selected.add(r); draw(); onChange(); } },
       h("span", { class: "dot " + HA_DOT[r] }), HA_LABEL[r], h("span", { class: "n" }, String(counts[r] || 0)))));
   };
@@ -2288,14 +2296,33 @@ function snapshotForm(info, mode, initial = {}) {
  * also when the page is left and opened again (`restore`). `scope` names the page, `onFinish` tells it to refresh. */
 const LASTRUN = {};
 function inlineRunner(slot, scope, onFinish, onProgress) {
+  let modal = null;
+  const onKey = (e) => { if (e.key === "Escape") closePanel(); };
+  const show = () => {};  // the popup is already in view
+  function useSlot() {  // a run is set up and followed in a popup
+    if (!modal) {
+      modal = h("div", { class: "modal-back" }, h("div", { class: "modal", role: "dialog", "aria-modal": "true" }));
+      document.body.append(modal);
+      document.addEventListener("keydown", onKey);
+    }
+    slot = modal.firstChild;
+  }
+  const toEnd = () => {  // when a run ends, the popup shows what it found: down to the end
+    const box = slot && slot.querySelector ? slot.querySelector(".run-body") : null;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+  };
   let stop = null;
   const stopWatching = () => { if (stop) { try { stop(); } catch (e) { /* ignore */ } stop = null; } };
-  const dispose = () => { stopWatching(); clear(slot); };  // leaving the page: the job goes on, and is picked up again
+  const dispose = () => {
+    stopWatching(); clear(slot);
+    if (modal) { modal.remove(); modal = null; document.removeEventListener("keydown", onKey); }
+  };  // leaving the page: the job goes on, and is picked up again
   const closePanel = () => { delete LASTRUN[scope]; dispose(); };
   function shell(title, sub) {
     const body = h("div");
-    slot.append(h("section", { class: "card run-panel" }, h("div", { class: "card-head" }, h("div", { class: "grow" }, h("h2", null, title), sub ? h("p", null, sub) : null),
+    slot.append(h("section", { class: "card run-panel modal-card" }, h("div", { class: "card-head" }, h("div", { class: "grow" }, h("h2", null, title), sub ? h("p", null, sub) : null),
       h("button", { class: "btn small ghost", onclick: closePanel }, icon("x"), "Close")), body));
+    body.className = "run-body";
     return body;
   }
   function mount(body, snap, fresh) {
@@ -2306,7 +2333,7 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
     // a run started here moves the page to its result when it ends, even one that ends at once; a job that finished
     // while the page was elsewhere (coming back to it) does not
     stop = mountJob(box, snap, { inline: true, onProgress, onJob: async (j) => mount(body, await api("/api/jobs/" + j), true),
-      onFinish: async () => { if (onFinish) await onFinish(snap.action); if (fresh) revealStep(snap.action); } });
+      onFinish: async () => { if (onFinish) await onFinish(snap.action); if (fresh) revealStep(snap.action); setTimeout(toEnd, 250); setTimeout(toEnd, 900); } });
   }
   async function restore() {
     let last = LASTRUN[scope];
@@ -2317,7 +2344,7 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
     if (!last) return;
     let snap;
     try { snap = await api("/api/jobs/" + last.job); } catch (e) { delete LASTRUN[scope]; return; }
-    dispose();
+    dispose(); useSlot();
     mount(shell((ACTIONS[snap.action] || {}).title || snap.title, plural(snap.devices.length, "device")), snap);
   }
   async function run(o) {
@@ -2325,18 +2352,19 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
     if (S.state.job) {  // one job at a time: keep the one that is running on screen, and say so
       toast("warn", "Another job is running. Wait for it to finish, or stop it, then start this one.");
       if (!slot.firstChild) {
+        useSlot();
         if (LASTRUN[scope]) await restore();
         else setChildren(shell("A job is running", null), alertBox("info", h("a", { href: "#/job/" + S.state.job.id }, "Open " + S.state.job.title)));
       }
-      scrollToEl(slot.firstChild || slot);
+      show();
       return;
     }
-    dispose();
+    dispose(); useSlot();
     const A = ACTIONS[o.action];
     const hosts = [...new Set(o.hosts)];
     const count = hosts.length + (o.extraCount || 0), noun = o.noun || "device";
     const body = shell(A.title, plural(count, noun) + (o.note ? " · " + o.note : ""));
-    requestAnimationFrame(() => scrollToEl(slot.firstChild || slot));  // the panel opens where it can be seen
+    requestAnimationFrame(show);  // the panel opens where it can be seen
     setChildren(body, h("div", { class: "row muted" }, h("div", { class: "spinner" }), "Checking the logins..."));
     let prepared = { total: count, devices: [] };  // only files: nothing to look up, no login to ask
     if (hosts.length) {
@@ -2364,7 +2392,7 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
     const newestFile = (host) => (capInfo ? capInfo.files.find((f) => f.host === host && f.latest) : null);
     const tsfFiles = () => hosts.map(newestFile).filter(Boolean);
     const fromFile = () => o.action === "capacity" && opt.source === "tsf";
-    const go = h("button", { class: "btn primary", onclick: () => start() }, icon("play"), "Start on " + plural(prepared.total, noun));
+    const go = h("button", { class: "btn primary", onclick: () => start() }, icon("play"), "Run on " + plural(prepared.total, noun));
     const hint = h("p", { class: "hint" });
     const valid = () => {
       if (fromFile() && !tsfFiles().length) return "None of these devices has an exported tech support file yet: choose Export a new tech support file";
@@ -2389,7 +2417,7 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
         if (snapForm && o.onSnapshotSettings) o.onSnapshotSettings(payload.snapshot);  // kept for the next step of the same window
         await loadState().catch(() => {});
         mount(body, await api("/api/jobs/" + job), true);
-        requestAnimationFrame(() => scrollToEl(slot.firstChild || slot));  // the progress, from its top
+        requestAnimationFrame(show);  // the progress, from its top
       } catch (e) { toast("bad", e.message); }
     }
     const num = (label, key, min, max, help) => h("label", { class: "field" }, h("span", { class: "label" }, label),
@@ -2428,9 +2456,8 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
       h("div", { class: "grid cols-2" }, fields.map((f) => h("label", { class: "field" }, h("span", { class: "label" }, f === "username" ? "Username" : "Password"),
         h("input", { type: f === "password" ? "password" : "text", autocomplete: f === "password" ? "new-password" : "off", oninput: (e) => { login[f] = e.target.value; check(); } }))))));
     if (o.action === "window_steps") {  // the questions grouped by the step they are for
-      setChildren(body, workflowSetup(o.plan || [], { logins: loginBox, minutes: minutesField, readiness: rdEl, snapshot: snapEl }),
-        h("div", { class: "row wf-go" }, go, hint));
-    } else setChildren(body, h("div", { class: "grid cols-2" }, parts), h("div", { class: "row", style: { marginTop: "14px" } }, go, hint));
+      setChildren(body, workflowSetup(o.plan || [], { logins: loginBox, minutes: minutesField, readiness: rdEl, snapshot: snapEl }, go, hint));
+    } else setChildren(body, h("div", { class: "grid cols-2" }, parts), h("div", { class: "row run-foot", style: { marginTop: "14px" } }, go, hint));
     check();
   }
   return { run, dispose, restore };
@@ -2438,30 +2465,49 @@ function inlineRunner(slot, scope, onFinish, onProgress) {
 
 /* Before steps 1 to 6 run: what each step is for and how many devices it will run for, then what to set, grouped
    by the step it is for. */
-function workflowSetup(plan, el) {
+function workflowSetup(plan, el, go, hint) {
   const status = (st) => !st.total || st.na === st.total ? h("span", { class: "wf-state muted" }, "Does not apply")
     : st.todo ? h("span", { class: "wf-state" }, "Runs for " + plural(st.todo, "device"))
     : h("span", { class: "wf-state ok" }, icon("check"), "Already done");
   const section = (tag, title, text, body) => h("section", { class: "wf-sec" },
     h("div", { class: "wf-sec-head" }, h("span", { class: "wf-tag" }, tag), h("div", null, h("h3", null, title), h("p", { class: "hint" }, text))),
     body ? h("div", { class: "wf-sec-body" }, body) : null);
-  return h("div", { class: "wf" },
-    h("div", { class: "wf-intro" },
-      h("h3", null, "What will run"),
-      h("p", { class: "hint" }, "The steps run one after the other, each only for the devices that still need it. Everything is asked for here, once, so the run needs nothing more from you."),
-      h("ol", { class: "wf-plan" }, plan.map((st) => h("li", null, h("span", { class: "wf-num" }, String(st.n)),
-        h("div", { class: "grow" }, h("strong", null, st.label), h("div", { class: "small muted" }, st.short)), status(st))))),
-    h("h3", { class: "wf-title" }, "Settings"),
-    el.logins ? section("Logins", "Logins for these devices", "Used by every step. Kept for this run only and never saved.", el.logins) : null,
-    section("Steps 1 and 4", "Tech support file and capacity analysis", "Step 1 has each firewall build a full diagnostic file. Step 4 reads that same file to compare what the firewall uses with what its model supports, so the file is built only once.", el.minutes),
-    section("Steps 2 and 3", "Device state and XML configuration", "Nothing to set: both backups are downloaded as they are and kept with the other exports.", null),
-    el.readiness ? section("Step 5", "Readiness checks", "The version you plan to install and the checks to run. Findings are listed in the readiness step and do not stop the run.", el.readiness) : null,
-    el.snapshot ? section("Step 6", "Snapshot", "What to record now, to compare with after the upgrade in the post-upgrade step.", el.snapshot) : null,
-    h("div", { class: "wf-notes" }, h("h3", null, "While it runs"),
-      h("ul", { class: "plain small" },
-        h("li", null, "A device whose step does not succeed stops there with the reason; the others carry on."),
-        h("li", null, "It keeps running if you close this page, and you can stop it at any time."),
-        h("li", null, "When it ends you see each step's result and any device that needs attention."))));
+  const intro = h("div", { class: "wf-intro" },
+    h("h3", null, "What will run"),
+    h("p", { class: "hint" }, "The steps run one after the other, each only for the devices that still need it. Everything is asked for here, once, so the run needs nothing more from you."),
+    h("ol", { class: "wf-plan" }, plan.map((st) => h("li", null, h("span", { class: "wf-num" }, String(st.n)),
+      h("div", { class: "grow" }, h("strong", null, st.label), h("div", { class: "small muted" }, st.short)), status(st)))));
+  const logins = el.logins ? section("Logins", "Logins for these devices", "Used by every step. Kept for this run only and never saved.", el.logins) : null;
+  const time = el.minutes ? section("Step 1", "Tech support file generation", "Each firewall builds its own tech support file in step 1; the capacity analysis in step 4 reads the same file.", el.minutes) : null;
+  const readiness = el.readiness ? section("Step 5", "Readiness checks", "The version you plan to install and the checks to run. Findings are listed in the readiness step and do not stop the run.", el.readiness) : null;
+  const snapshot = el.snapshot ? section("Step 6", "Snapshot", "What to record now, to compare with after the upgrade in the post-upgrade step.", el.snapshot) : null;
+  const notes = h("div", { class: "wf-notes" }, h("h3", null, "While it runs"),
+    h("ul", { class: "plain small" },
+      h("li", null, "A device whose step does not succeed stops there with the reason; the others carry on."),
+      h("li", null, "It keeps running if you close this page, and you can stop it at any time."),
+      h("li", null, "When it ends you see each step's result and any device that needs attention.")));
+  /* in a popup: one page at a time, with the steps along the top */
+  const pages = [
+    { label: "Overview", body: [intro, time, notes] },
+    logins ? { label: "Logins", body: [logins] } : null,
+    readiness ? { label: "Readiness", body: [readiness] } : null,
+    snapshot ? { label: "Snapshot", body: [snapshot] } : null,
+  ].filter(Boolean);
+  let at = 0;
+  const bar = h("ol", { class: "wiz-steps" }), view = h("div", { class: "wf wiz-page" }), foot = h("div", { class: "row wf-go run-foot" });
+  const draw = () => {
+    setChildren(bar, pages.map((pg, i) => h("li", { class: i === at ? "cur" : i < at ? "past" : "" },
+      h("button", { class: "wiz-dot", onclick: () => { at = i; draw(); } }, h("span", { class: "wiz-n" }, i < at ? icon("check") : String(i + 1)), h("span", { class: "wiz-label" }, pg.label)))));
+    setChildren(view, pages[at].body);
+    // the one main button moves the wizard on, and on the last page it starts the run
+    setChildren(foot, at ? h("button", { class: "btn ghost", onclick: () => { at--; draw(); } }, "Back") : null,
+      at < pages.length - 1 ? [h("span", { class: "small muted" }, (at + 1) + " of " + pages.length),
+        h("span", { class: "grow" }), h("button", { class: "btn primary", onclick: () => { at++; draw(); } }, "Next")]
+        : [h("span", { class: "grow" }), hint, go]);
+    view.scrollTop = 0;
+  };
+  draw();
+  return h("div", { class: "wiz" }, bar, view, foot);
 }
 
 /* What a run of the workflow's steps did: each step, and the devices that stopped at one. */
@@ -3059,7 +3105,6 @@ async function WindowPage(root, [raw]) {
   const runner = inlineRunner(slot, "window:" + name, () => refresh(), onProgress);
   let data, win, rows, steps, order = {};
   api("/api/readiness").then((info) => { order = Object.fromEntries(info.checks.map((c, i) => [c.name, i])); }).catch(() => {});
-  const reportsHolder = h("section", { class: "card", style: { marginTop: "16px", display: "none" } });
   const sel = (WINDOW_SEL[name] = WINDOW_SEL[name] || new Set());
   async function load() {
     try { data = await api("/api/window/" + encodeURIComponent(name) + "?max_age=" + UPGRADE.age); }
@@ -3103,13 +3148,22 @@ async function WindowPage(root, [raw]) {
     try { await api("/api/windows/restart", { name }); await refresh(); } catch (e) { toast("bad", e.message); }
   }
   function editDetails() {
+    const newName = h("input", { type: "text", value: name, maxlength: "60", "aria-label": "Window name" });
     const when = h("input", { type: "text", value: win.when || "", placeholder: "Sat 5 Dec, 22:00 to 02:00", maxlength: "60" });
     const target = h("input", { type: "text", value: win.target_version || "", placeholder: "11.1.4-h7 (optional)", maxlength: "40" });
     const note = h("textarea", { rows: "3", maxlength: "300", placeholder: "Anything the team should know" }, win.note || "");
     const field = (label, el) => h("label", { class: "field" }, h("span", null, label), el);
-    const close = openDrawer("Details of " + name, field("When", when), field("Version you are upgrading to", target), field("Note", note),
+    const close = openDrawer("Details of " + name, field("Name", newName), field("When", when), field("Version you are upgrading to", target), field("Note", note),
       h("p", { class: "muted small" }, "The version is used by the readiness checks, and the upgrade step is done when a device runs it."),
-      h("button", { class: "btn primary", onclick: () => { close(); save({ when: when.value.trim(), target_version: target.value.trim(), note: note.value.trim() }); } }, icon("check"), "Save"));
+      h("button", { class: "btn primary", onclick: async () => {
+        const to = newName.value.trim();
+        if (to && to !== name) {
+          try { await api("/api/windows/rename", { name, new_name: to }); } catch (e) { toast("bad", e.message); return; }
+          close(); delete WINDOW_SEL[name];
+          try { await api("/api/windows", { name: to, devices: win.devices, when: when.value.trim(), target_version: target.value.trim(), note: note.value.trim() }); } catch (e) { toast("bad", e.message); }
+          location.hash = "#/window/" + encodeURIComponent(to); toast("ok", "Renamed to " + to); return;
+        }
+        close(); save({ when: when.value.trim(), target_version: target.value.trim(), note: note.value.trim() }); } }, icon("check"), "Save"));
   }
   function addDevices() {
     const have = new Set(win.devices || []), chosenNew = new Set();
@@ -3188,8 +3242,17 @@ async function WindowPage(root, [raw]) {
         // what is still to do, and also everything again: done, accepted or skipped devices can be run once more
         const every = scope.filter((r) => RUN_ON[step.action].includes(r.kind) && r.path[i].state !== "na");
         const todo = remaining.filter((r) => RUN_ON[step.action].includes(r.kind));
-        if (todo.length) buttons.push(h("button", { class: "btn small" + (current ? " primary" : ""), onclick: () => run(step.action, todo) }, icon("play"), "Run for " + todo.length + (which ? " of " + which : "") + (every.length > todo.length ? " still to do" : "")));
-        if (every.length && every.length > todo.length) buttons.push(h("button", { class: "btn small ghost", onclick: () => run(step.action, every) }, icon("refresh"), "Run for all " + every.length));
+        const ticks = which ? " ticked" : "";  // the buttons act on the ticked devices when there are any
+        if (todo.length) buttons.push(h("button", { class: "btn small" + (current ? " primary" : ""), onclick: () => run(step.action, todo) }, icon("play"),
+          "Run for " + todo.length + (every.length > todo.length ? " still to do" : "") + ticks));
+        const open = every.filter((r) => ["attention", "warning"].includes(r.path[i].state));
+        const found = step.id === "compare" ? "differences" : "findings";
+        if (every.length > todo.length) {
+          if (open.length && open.length < every.length) buttons.push(actionMenu("Re-run" + ticks, "refresh", [
+            ["With " + found + ": " + open.length, "Only the devices where something was found", () => run(step.action, open)],
+            ["Everything: " + every.length, "Every device again, also those that were fine", () => run(step.action, every)]]));
+          else buttons.push(h("button", { class: "btn small ghost", onclick: () => run(step.action, every) }, icon("refresh"), "Re-run for " + every.length + ticks));
+        }
       }
       if (["readiness", "compare"].includes(step.id)) {
         const open = scope.filter((r) => ["attention", "warning"].includes(r.path[i].state));
@@ -3236,7 +3299,7 @@ async function WindowPage(root, [raw]) {
       { label: "PAN-OS", render: (r) => r.sw_version ? h("span", { class: "mono" }, r.sw_version) : null, w: "100px", cls: "nowrap" },
       { label: "HA", render: (r) => r.kind === "panorama" && !(r.facts && r.facts.ha && r.facts.ha.enabled) ? badge("", "Panorama") : haCell(r.facts), w: "105px" },
       { label: "Upgrade workflow", render: (r) => r.missing ? h("span", { class: "faint small" }, "Not in the inventory") : h("div", null, pathDots(r.path, (st) => scrollToEl(document.getElementById("step-" + st.id), true)), r.path_next ? h("div", { class: "small muted", style: { marginTop: "4px" } }, "Next: " + r.path_next.label + " · " + r.path_next.detail) : null) },
-      { label: "Next step", w: "175px", render: (r) => r.missing ? null : next(r) },
+      { label: "Next step", w: "215px", cls: "nowrap", render: (r) => r.missing ? null : next(r) },
       { label: "", w: "48px", render: (r) => h("button", { class: "btn small ghost icon-btn", title: "Take it out of this window", "aria-label": "Remove " + r.host, onclick: () => save({ devices: win.devices.filter((x) => x !== r.host) }) }, icon("x")) }];
     setDev(h("div", { class: "card-head" }, h("div", { class: "grow" }, h("h2", null, "Devices"),
       h("p", null, (list.length === rows.length ? plural(rows.length, "device") : list.length + " of " + plural(rows.length, "device")) + (sel.size ? ", " + rows.filter((r) => sel.has(r.host)).length + " ticked" : "") + ".")),
@@ -3251,29 +3314,16 @@ async function WindowPage(root, [raw]) {
       stat(list.filter((r) => r.readiness && r.readiness.blockers && !readinessAccepted(r)).length, "With blockers"), stat(list.filter((r) => r.readiness && r.readiness.warnings && !readinessAccepted(r)).length, "With warnings"),
       stat(upgraded, "Upgraded"), stat(verified, "Verified after")));
   }
-  /* the reports and results of this window, always one click away, also after leaving the page */
-  function drawReports() {
-    const links = [];
-    for (const r of data.reports || []) links.push(h("a", { class: "report-link", href: r.url, target: "_blank", rel: "noopener" }, icon("file-text"),
-      h("div", null, h("strong", null, "Capacity report"), h("span", { class: "small muted" }, fmtWhen(r.when) + " · " + plural(r.devices.length, "device")))));
-    if (rows.some((r) => r.readiness_checks)) links.push(h("a", { class: "report-link", href: "#", onclick: (e) => { e.preventDefault(); const el = document.getElementById("step-readiness"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); } }, icon("list-check"),
-      h("div", null, h("strong", null, "Readiness results"), h("span", { class: "small muted" }, "The grid of every check, below"))));
-    links.push(h("a", { class: "report-link", href: "#/results" }, icon("bar-chart"), h("div", null, h("strong", null, "All results"), h("span", { class: "small muted" }, "Every readiness, post-upgrade and capacity result"))));
-    links.push(h("a", { class: "report-link", href: "#/files" }, icon("folder"), h("div", null, h("strong", null, "Saved files"), h("span", { class: "small muted" }, "Tech support files, device states, configurations"))));
-    reportsHolder.style.display = "";
-    setChildren(reportsHolder, h("div", { class: "card-head" }, h("div", { class: "grow" }, h("h2", null, "Reports and results"),
-      h("p", null, "Those made since this window's workflow started, " + fmtWhen(data.started) + "."))), h("div", { class: "report-links" }, links));
-  }
   function drawAll() {
     drawHead();
     if (!filterBar.firstChild) drawFilters();
-    drawStats(); drawReports(); drawPath();
+    drawStats(); drawPath();
     setChildren(blockers, blockersCard(live().filter((r) => !readinessAccepted(r))));
     drawTable();
   }
   async function refresh() { try { await load(); drawAll(); } catch (e) { toast("bad", e.message); } }
   try { await load(); } catch (e) { root.append(errorCard(e), h("a", { class: "btn", href: "#/windows" }, "Back to the windows")); return; }
-  root.append(head, stats, tableHolder, slot, reportsHolder, pathHolder, blockers);
+  root.append(head, stats, tableHolder, slot, pathHolder, blockers);
   drawAll();
   runner.restore();
   return () => { clearTimeout(progressTimer); progressTimer = null; runner.dispose(); };

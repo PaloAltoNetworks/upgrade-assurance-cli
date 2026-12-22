@@ -56,9 +56,8 @@ Every maintenance window gives its devices the same workflow of eight steps, in 
 * Readiness warnings do not hold the workflow back; blockers do.
 
 Each step shows what it found where the step is: the readiness step holds the same grid of devices and checks as the Results page, and the capacity
-step a grid of the devices with the worst state of each category and a link to the capacity report of each device (every device has a report of its own, so each can be opened, kept and shared on its own). A **Reports and results** strip at the top of the
-window page links to the capacity reports made since the workflow started, the readiness grid, all results and the saved files, so they can always be
-found again, also after leaving the page. The readiness and capacity steps each have an **Export** menu: readiness as a CSV or a PDF, capacity as one PDF with every device or a zip with the report page of each device. A device page has the same menus for that device. In the readiness and post-upgrade steps clicking a row opens the same **details drawer at the right** that the Results tab uses, with the details of that device. For readiness it lists what failed, why and what to do (with the advisory links), then what passed and what was skipped, and has the CSV and
+step a grid of the devices with the worst state of each category and a link to the capacity report of each device (every device has a report of its own, so each can be opened, kept and shared on its own).
+The readiness and capacity steps each have an **Export** menu: readiness as a CSV or a PDF, capacity as one PDF with every device or a zip with the report page of each device. A device page has the same menus for that device. In the readiness and post-upgrade steps clicking a row opens the same **details drawer at the right** that the Results tab uses, with the details of that device. For readiness it lists what failed, why and what to do (with the advisory links), then what passed and what was skipped, and has the CSV and
 PDF of that device. For the post-upgrade comparison it lists every item with its result, the entries before and now, and what is missing, added or changed, with a
 button for the values behind each and a CSV. The comparison stays in the window, so it can be read again later, as long as it was made since the workflow started.
 
@@ -126,8 +125,7 @@ Every device name in the tool is a link to its page: in the inventory, the job p
 
 Nothing leaves the page. A run offers the same options as the run page (minutes per firewall for tech support files, the
 folder, for readiness the version, the profile and every check with its settings, for snapshots the items to take and for the post-upgrade check how much change is accepted, the capacity warning and critical levels), asks only for the logins the inventory lacks, and shows its
-progress in a panel on the page. When it ends, the stages and results are updated. The panel stays, even if you go to another page and come back,
-until you close it.
+progress in a popup. The upgrade workflow, steps 1 to 6, is set up in the popup one page at a time (overview, logins, readiness checks, snapshot). When a run ends, the popup scrolls down to what it found and the stages and results are updated. The run goes on if you close the popup or go to another page, and the popup opens again with its progress when you come back.
 
 Files are matched to a device by its address or its serial number, so they are still found after the address changes.
 Only files this tool saved can be downloaded through the page.

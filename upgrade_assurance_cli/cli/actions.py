@@ -343,12 +343,26 @@ class Comparison:
 
 
 def find_baselines(
-    devices: list[ResolvedDevice], snapshot_store_path: pathlib.Path
+    devices: list[ResolvedDevice],
+    snapshot_store_path: pathlib.Path,
+    result_store_path: pathlib.Path | None = None,
 ) -> dict[str, pathlib.Path | None]:
-    """The latest saved snapshot of each device (its 'pre-upgrade' baseline), or None if it has none."""
+    """The latest snapshot of each device taken before its upgrade (its 'pre-upgrade' baseline), or None if it has
+    none. A snapshot that a post-upgrade check already took and compared (it has a result in `result_store_path`) is
+    what the device looked like after, so it is never a baseline: checking again compares with the same snapshot.
+    """
     baselines: dict[str, pathlib.Path | None] = {}
     for device in devices:
         files = snapshot_files_for_device(snapshot_store_path, device.hostname)
+        if result_store_path is not None:
+            files = [
+                f
+                for f in files
+                if not (
+                    pathlib.Path(result_store_path)
+                    / filenames.retype(f.name, "post-upgrade", ".json")
+                ).exists()
+            ]
         baselines[device.hostname] = files[-1] if files else None
     return baselines
 
